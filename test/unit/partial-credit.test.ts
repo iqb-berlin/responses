@@ -5,6 +5,7 @@ import { deriveValue } from '../../src/derive/derive-value';
 
 const displayed: SourceProcessingType = 'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL';
 const empty: SourceProcessingType = 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL';
+const notReached: SourceProcessingType = 'TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL';
 const methods = ['SUM_SCORE', 'SUM_CODE', 'CONCAT_CODE'] as const;
 const expectedContribution = { SUM_SCORE: 3, SUM_CODE: 2, CONCAT_CODE: '2_x' };
 const expectedFullResult = { SUM_SCORE: 6, SUM_CODE: 4, CONCAT_CODE: '2_2' };
@@ -16,7 +17,7 @@ const partial = (status: Response['status'] = 'DISPLAYED', value: Response['valu
 });
 const coding = (
   method: VariableCodingData['sourceType'],
-  processing: SourceProcessingType[] = [displayed, empty]
+  processing: SourceProcessingType[] = [displayed, empty, notReached]
 ): VariableCodingData => ({
   ...CodingFactory.createCodingVariable('derived'),
   sourceType: method,
@@ -26,6 +27,7 @@ const coding = (
 
 describe.each(methods)('%s partial credit', method => {
   test.each([
+    ['NOT_REACHED', null, notReached],
     ['DISPLAYED', null, displayed],
     ['DISPLAYED', false, displayed],
     ['DISPLAYED', 0, displayed],
@@ -46,8 +48,11 @@ describe.each(methods)('%s partial credit', method => {
     }
   );
 
-  test('keeps the existing result without either opt-in', () => {
+  test('keeps the existing result when the required option is disabled', () => {
     expect(deriveValue([], coding(method, []), [coded(), partial()]).status).toBe('INVALID');
+    expect(deriveValue([], coding(method, [displayed, empty]), [coded(), partial('NOT_REACHED')]).status)
+      .toBe('INVALID');
+    expect(deriveValue([], coding(method, [notReached]), [coded(), partial()]).status).toBe('INVALID');
     expect(deriveValue([], coding(method, [empty]), [coded(), partial()]).status).toBe('INVALID');
     expect(deriveValue([], coding(method, [displayed]), [coded(), partial('INVALID', '')]).status).toBe('INVALID');
   });
@@ -56,7 +61,7 @@ describe.each(methods)('%s partial credit', method => {
     expect(deriveValue([], coding(method), [coded(), partial('INVALID', value)]).status).toBe('INVALID');
   });
 
-  test.each(['DISPLAYED', 'INVALID'] as const)('does not calculate when all sources are %s', status => {
+  test.each(['DISPLAYED', 'NOT_REACHED', 'INVALID'] as const)('does not calculate when all sources are %s', status => {
     const sources = [{ ...partial(status, ''), id: 'a' }, partial(status, [])];
     expect(deriveValue([], coding(method), sources)).toMatchObject({ status, value: null });
   });
@@ -74,6 +79,8 @@ describe.each(methods)('%s partial credit', method => {
   test.each(['CODING_INCOMPLETE', 'DERIVE_PENDING'] as const)(
     'defers %s plus allowed partials without a completed answer', status => {
       const pending = { ...coded(), status };
+      expect(deriveValue([], coding(method, [notReached]), [pending, partial('NOT_REACHED')]).status)
+        .toBe('DERIVE_PENDING');
       expect(deriveValue([], coding(method), [pending, partial()]).status).toBe('DERIVE_PENDING');
       expect(deriveValue([], coding(method), [pending, partial('INVALID', [])]).status).toBe('DERIVE_PENDING');
     }
@@ -88,11 +95,11 @@ describe.each(methods)('%s partial credit', method => {
 
   test.each([
     ['UNSET', 'UNSET'], ['CODING_ERROR', 'CODING_ERROR'], ['DERIVE_ERROR', 'DERIVE_ERROR'],
-    ['NO_CODING', 'DERIVE_ERROR'], ['NOT_REACHED', 'INVALID'], ['PARTLY_DISPLAYED', 'INVALID']
+    ['NO_CODING', 'DERIVE_ERROR'], ['PARTLY_DISPLAYED', 'INVALID']
   ] as [Response['status'], Response['status']][])('preserves %s precedence', (status, expected) => {
     const derived = coding(method);
     derived.deriveSources?.push('c');
-    expect(deriveValue([], derived, [coded(), partial(), { id: 'c', value: null, status }]).status)
+    expect(deriveValue([], derived, [coded(), partial('NOT_REACHED'), { id: 'c', value: null, status }]).status)
       .toBe(expected);
   });
 
@@ -115,6 +122,16 @@ describe.each(methods)('%s partial credit', method => {
   test.each([false, 0])('retains coded answer %j as the start of processing', value => {
     expect(deriveValue([], coding(method), [{ ...coded('a', value), code: 0, score: 0 }, partial()]))
       .toMatchObject({ status: 'VALUE_CHANGED', value: method === 'CONCAT_CODE' ? '0_x' : 0 });
+  });
+
+  test('counts a coded zero alongside an unreached source and preserves invalid input', () => {
+    const derived = coding(method, [notReached, empty]);
+    const sources = [{ ...coded(), code: 0, score: 0 }, partial('NOT_REACHED')];
+    expect(deriveValue([], derived, sources))
+      .toMatchObject({ status: 'VALUE_CHANGED', value: method === 'CONCAT_CODE' ? '0_x' : 0 });
+    derived.deriveSources?.push('c');
+    expect(deriveValue([], derived, [...sources, { ...partial('INVALID', 'wrong'), id: 'c' }]).status)
+      .toBe('INVALID');
   });
 
   test('does not conceal a missing declared source with replacement', () => {
@@ -142,6 +159,7 @@ describe.each(methods)('%s partial credit', method => {
     expect(text).toContain('mindestens einer regulär kodierten Teilantwort');
     expect(text).toContain(`angezeigte Quellantworten als ${method === 'CONCAT_CODE' ? 'x' : '0'}`);
     expect(text).toContain('leere ungültige Quellantworten');
+    expect(text).toContain(`nicht erreichte Quellantworten als ${method === 'CONCAT_CODE' ? 'x' : '0'}`);
   });
 });
 
@@ -199,6 +217,26 @@ describe('partial credit through the complete coding pipeline', () => {
     expect(outputs.find(r => r.id === 'strict')?.status).toBe('INVALID');
     expect(outputs.find(r => r.id === 'd')).toEqual(inputs[3]);
     expect(inputs[0].status).toBe('VALUE_CHANGED');
+  });
+
+  test('can award full credit for one mark and two unreached fields', () => {
+    const bases = ['a', 'b', 'c'].map(base);
+    const derived = coding('CONCAT_CODE', [notReached]);
+    derived.deriveSources = bases.map(b => b.id);
+    derived.codes = [{
+      id: 1, type: 'FULL_CREDIT', score: 1, ruleSets: [{ rules: [{ method: 'MATCH', parameters: ['1_x_x'] }] }]
+    }];
+    const inputs: Response[] = [
+      { id: 'a', status: 'VALUE_CHANGED', value: 1 },
+      { id: 'b', status: 'NOT_REACHED', value: null },
+      { id: 'c', status: 'NOT_REACHED', value: null }
+    ];
+    const outputs = CodingSchemeFactory.code(inputs, [...bases, derived]);
+    expect(outputs.find(r => r.id === 'derived'))
+      .toMatchObject({
+        value: '1_x_x', status: 'CODING_COMPLETE', code: 1, score: 1
+      });
+    expect(outputs.filter(r => ['b', 'c'].includes(r.id))).toEqual(inputs.slice(1));
   });
 
   test.each(['', []] as Response['value'][])('supports deleted VALUE_CHANGED %j after base normalization', value => {

@@ -8,7 +8,7 @@ This package contains of type definitions for processing assessment data. Additi
 
 ## Partial credit with empty sources (5.4)
 
-For `SUM_SCORE`, `SUM_CODE` and `CONCAT_CODE`, set either or both of these
+For `SUM_SCORE`, `SUM_CODE` and `CONCAT_CODE`, select any of these
 options on the **derived** variable in `sourceParameters.processing`:
 
 - `TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL`: use a neutral contribution for sources
@@ -16,8 +16,11 @@ options on the **derived** variable in `sourceParameters.processing`:
 - `TAKE_EMPTY_AS_ZERO_IF_PARTIAL`: use a neutral contribution for `INVALID`
   sources whose value is exactly `null`, `""` or `[]`. `false`, `0` and nonempty
   invalid answers are not empty.
+- `TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL` (5.6) uses a neutral contribution for
+  `NOT_REACHED` sources. An entirely unreached task stays `NOT_REACHED`, and
+  a mix of displayed and unreached sources stays `PARTLY_DISPLAYED`.
 
-Both options are disabled by default. With at least one `CODING_COMPLETE`
+Each option is independently disabled by default. With at least one `CODING_COMPLETE`
 source, enabled partials contribute score/code `0` to sums or placeholder `x`
 to concatenation. `0_x` therefore remains distinct from `0_0`. A derived text
 value containing `x` can be coded with ordinary text rules and numeric code IDs.
@@ -33,14 +36,14 @@ Only the contribution to this derivation changes. Source status, value, code
 and score, sibling derivations, base-variable normalization (including
 `TAKE_EMPTY_AS_VALID`) and SOLVER policies remain unchanged.
 
-The options require `@iqbspecs/coding-scheme` 3.5.0 or later. The native .NET
+The not-reached option requires `@iqbspecs/coding-scheme` 3.6.0 or later. The native .NET
 engine implements the same replacements and source descriptions.
 
 Before publishing the new specification, package-consumer verification can use
 its locally built tarball:
 
 ```bash
-IQB_CODING_SCHEME_TARBALL=/absolute/path/to/iqbspecs-coding-scheme-3.5.0.tgz npm run test:package
+IQB_CODING_SCHEME_TARBALL=/absolute/path/to/iqbspecs-coding-scheme-3.6.0.tgz npm run test:package
 ```
 
 The release lockfile contains the integrity of the prepared specification

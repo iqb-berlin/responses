@@ -426,6 +426,9 @@ export abstract class ToTextFactory {
       if (parameters?.processing?.includes('TAKE_EMPTY_AS_ZERO_IF_PARTIAL')) {
         partialDescriptions.push(`leere ungültige Quellantworten als ${replacement}`);
       }
+      if (parameters?.processing?.includes('TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL')) {
+        partialDescriptions.push(`nicht erreichte Quellantworten als ${replacement}`);
+      }
       if (partialDescriptions.length > 0) {
         returnText += ` (bei mindestens einer regulär kodierten Teilantwort: ${partialDescriptions.join('; ')})`;
       }

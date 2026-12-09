@@ -98,6 +98,7 @@ internal static class Derivation
 
         return sources.Where(response =>
             response.Status == ResponseStatus.Displayed && HasSourceProcessing(coding, "TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL") ||
+            response.Status == ResponseStatus.NotReached && HasSourceProcessing(coding, "TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL") ||
             response.Status == ResponseStatus.Invalid && (response.Value is null || ValueTransforms.IsEmptyValue(response.Value)) &&
                 HasSourceProcessing(coding, "TAKE_EMPTY_AS_ZERO_IF_PARTIAL"))
             .Select(response => response.Id).ToHashSet();
