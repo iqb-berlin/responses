@@ -2,7 +2,7 @@
   "name": "@iqb/responses",
   "author": "IQB - Institut zur Qualitätsentwicklung im Bildungswesen",
   "license": "MIT",
-  "version": "5.5.0",
+  "version": "5.6.0",
   "description": "Automatic coding.",
   "engines": {
     "node": "^22.18.0 || >=24.11.0"

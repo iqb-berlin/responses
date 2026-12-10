@@ -315,6 +315,24 @@ const varInfo: VariableInfo = /* ... */ {} as VariableInfo;
 const lines = ToTextFactory.varInfoAsText(varInfo);
 ```
 
+The texts are German unless a language is given as the last argument (since 5.6.0): `'en'` gives English,
+no or an unknown language gives German.
+
+```ts
+import type { CodeData, VariableCodingData } from '@iqbspecs/coding-scheme';
+import { CodingSchemeTextFactory, ToTextFactory } from '@iqb/responses';
+
+const code: CodeData = /* ... */ {} as CodeData;
+const variableCodings: VariableCodingData[] = [];
+const englishLines = ToTextFactory.varInfoAsText(varInfo, 'en');
+const codeText = ToTextFactory.codeAsText(code, 'SIMPLE', 'en');
+const schemeText = CodingSchemeTextFactory.asText(variableCodings, 'EXTENDED', 'en');
+```
+
+Only the texts this package writes change with the language. Values, labels and expressions from the coding
+scheme or the VariableInfo stay as they are, and so do the markers between rules (`; (R2) `), of fragments
+(` - F1`) and of array positions (`A1`, `A S`). The .NET port writes German only.
+
 ## Status values
 
 Status strings used by this package include (among others) `VALUE_CHANGED`, `CODING_COMPLETE`, `CODING_INCOMPLETE`, `CODING_ERROR`, `DERIVE_ERROR`, `INVALID`, `NO_CODING`, `UNSET`, ...
@@ -371,6 +389,10 @@ compilers in all four resolution modes, including assignments to the previous pu
 the package does not publish it to npm.
 
 ## Versionsänderungen npm-package `@iqb/responses`
+
+### 5.6.0
+- `ToTextFactory.codeAsText`, `sourceAsText`, `processingAsText`, `varInfoAsText` und `CodingSchemeTextFactory.asText` nehmen als letzten, optionalen Parameter eine Sprache an. Mit `'en'` sind die Texte englisch, ohne Angabe oder bei einer unbekannten Sprache deutsch wie bisher. Werte, Bezeichnungen und Ausdrücke aus Kodierschema und VariableInfo bleiben, wie sie sind, ebenso die Trennzeichen zwischen Regeln (`; (R2) `), Fragmenten und Listenpositionen.
+- .NET-Port: unverändert, nur deutsch.
 
 ### 5.3.1
 - `normalizeVariableInfoFormat` versteht die Formate der Chemie-Widgets auch in 1.x-Schreibweise: `chem-element-symbols` und `chem-molecule`. Das Studio schreibt sie so in die Unit-XML, weil die Unit-XSD nur kleingeschriebene Formate zulässt. `varInfoAsText` benennt sie damit wie `CHEM_ELEMENT_SYMBOLS` und `CHEM_MOLECULE`; bisher hätte es `unbekannt "…"` angezeigt.

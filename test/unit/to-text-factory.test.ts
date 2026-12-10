@@ -5,7 +5,7 @@ import {
   VariableSourceParameters
 } from '@iqbspecs/coding-scheme';
 import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
-import { ToTextFactory } from '../../src';
+import { CodingSchemeTextFactory, ToTextFactory } from '../../src';
 
 describe('ToTextFactory', () => {
   describe('sourceAsText', () => {
@@ -407,6 +407,125 @@ describe('ToTextFactory', () => {
       const text = ToTextFactory.codeAsText(code, 'EXTENDED')
         .ruleSetDescriptions[0];
       expect(text).toContain('(A1)');
+    });
+  });
+
+  describe('in English (#187)', () => {
+    const code = (data: object): CodeData => ({
+      id: 1, score: 1, ruleSetOperatorAnd: false, manualInstruction: '', ...data
+    }) as unknown as CodeData;
+
+    test('codeAsText SIMPLE writes the code type, the values and the connectors in English', () => {
+      const text = ToTextFactory.codeAsText(code({
+        type: 'FULL_CREDIT',
+        ruleSets: [{
+          ruleOperatorAnd: true,
+          rules: [{ method: 'MATCH', parameters: ['a\nb'] }, { method: 'IS_EMPTY' }]
+        }]
+      }), 'SIMPLE', 'en');
+
+      expect(text.label).toBe('CORRECT');
+      expect(text.ruleSetDescriptions).toEqual(['a\nOR\nb\n\nAND\n\nEmpty value']);
+    });
+
+    test('codeAsText EXTENDED keeps the markers the studio splits at', () => {
+      const text = ToTextFactory.codeAsText(code({
+        type: 'UNSET',
+        label: 'X',
+        ruleSets: [
+          { ruleOperatorAnd: false, rules: [] },
+          {
+            ruleOperatorAnd: true,
+            valueArrayPos: 0,
+            rules: [{ method: 'NUMERIC_FULL_RANGE', parameters: [1, 3] }, { method: 'IS_TRUE', fragment: 0 }]
+          }
+        ]
+      }), 'EXTENDED', 'en');
+
+      expect(text.ruleSetDescriptions).toEqual([
+        'Rule set 1: No rules defined.',
+        "Rule set 2: (R1) Value is at least '1' and at most '3'; (R2) Value is TRUE - F1 (AND link; A1)"
+      ]);
+    });
+
+    test('sourceAsText, processingAsText and varInfoAsText write English', () => {
+      expect(ToTextFactory.sourceAsText('s', 'SUM_SCORE' as SourceType, ['a', 'b'], {
+        processing: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL']
+      } as unknown as VariableSourceParameters, 'en')).toBe(
+        "Scores of variables 'a, b' summed (if at least one partial response is coded regularly: " +
+        'displayed source responses as 0)'
+      );
+      expect(ToTextFactory.processingAsText(['IGNORE_CASE'], '(x)', 'en')).toBe(
+        'Upper/lower case is ignored; An expression was set that extracts parts of the response before coding ' +
+        "(fragmenting): '(x)'"
+      );
+      expect(ToTextFactory.varInfoAsText({
+        id: 'v', type: 'number', format: 'latex', multiple: true, values: [{ value: true }]
+      } as unknown as VariableInfo, 'en')).toEqual([
+        'Data type: Number (floating point); Format: Mathematical formula in LaTeX format; list/multiple',
+        'Possible values: "Yes/true"'
+      ]);
+    });
+
+    test('CodingSchemeTextFactory.asText passes the language on', () => {
+      const [variable] = CodingSchemeTextFactory.asText([{
+        id: 'v',
+        sourceType: 'BASE',
+        processing: ['IGNORE_CASE'],
+        codes: [code({ type: 'NO_CREDIT', ruleSets: [{ ruleOperatorAnd: false, rules: [{ method: 'IS_NULL' }] }] })]
+      }] as never, 'SIMPLE', 'en');
+
+      expect(variable.source).toBe("Base variable 'v'");
+      expect(variable.processing).toBe('Upper/lower case is ignored');
+      expect(variable.codes[0]).toMatchObject({ label: 'INCORRECT', ruleSetDescriptions: ['Value is NULL'] });
+    });
+
+    test('leaves no German word in the English texts', () => {
+      const methods = ['MATCH', 'MATCH_REGEX', 'NUMERIC_MATCH', 'NUMERIC_RANGE', 'NUMERIC_FULL_RANGE',
+        'NUMERIC_LESS_THAN', 'NUMERIC_MORE_THAN', 'NUMERIC_MAX', 'NUMERIC_MIN', 'IS_EMPTY', 'IS_NULL', 'IS_TRUE',
+        'IS_FALSE', 'OTHER'];
+      const codeTypes = ['UNSET', 'FULL_CREDIT', 'PARTIAL_CREDIT', 'NO_CREDIT', 'TO_CHECK', 'INTENDED_INCOMPLETE',
+        'RESIDUAL', 'RESIDUAL_AUTO'];
+      const texts = [
+        ...codeTypes.flatMap(type => [[], [3], [1, 2], [2, 1], ['x'], ['x', 1]].flatMap(parameters => (
+          ['SIMPLE', 'EXTENDED'] as const).map(mode => ToTextFactory.codeAsText(code({
+          type,
+          ruleSets: [{ ruleOperatorAnd: true, rules: [] }, {
+            ruleOperatorAnd: false, rules: methods.map(method => ({ method, parameters }))
+          }]
+        }), mode, 'en')))),
+        ...['BASE', 'COPY_VALUE', 'CONCAT_CODE', 'SUM_CODE', 'UNIQUE_VALUES', 'SOLVER', 'SUM_SCORE', 'OTHER']
+          .flatMap(type => [[], ['a']].map(sources => ToTextFactory.sourceAsText('v', type as SourceType, sources, {
+            processing: ['TAKE_DISPLAYED_AS_VALUE_CHANGED', 'TAKE_EMPTY_AS_VALID', 'SORT', 'REMOVE_ALL_SPACES',
+              'REMOVE_DISPENSABLE_SPACES', 'TO_NUMBER', 'TO_LOWER_CASE', 'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL',
+              'TAKE_EMPTY_AS_ZERO_IF_PARTIAL']
+          } as unknown as VariableSourceParameters, 'en'))),
+        ToTextFactory.processingAsText(['REPLAY_REQUIRED', 'IGNORE_CASE', 'IGNORE_ALL_SPACES',
+          'IGNORE_DISPENSABLE_SPACES', 'SORT_ARRAY', 'ATTACHMENT', 'OTHER'] as ProcessingParameterType[], '(x)', 'en'),
+        ...['string', 'integer', 'number', 'boolean', 'attachment', 'json', 'no-value', 'other']
+          .flatMap(type => ['text-selection', 'image', 'capture-image', 'audio', 'ggb-file', 'ggb-variable',
+            'non-negative', 'latex', 'math-ml', 'math-table', 'math-text-mix', 'CHEM_ELEMENT_SYMBOLS',
+            'CHEM_MOLECULE', 'other'].map(format => ToTextFactory.varInfoAsText({
+            id: 'v',
+            type,
+            format,
+            multiple: true,
+            nullable: true,
+            valuesComplete: true,
+            page: 'p',
+            values: [{ value: true }, { value: false }],
+            valuePositionLabels: ['x']
+          } as unknown as VariableInfo, 'en')))
+      ];
+
+      const germanWords = ['und', 'oder', 'UND', 'ODER', 'Wert', 'Werte', 'Regel', 'Regelset', 'Kopie', 'Variablen',
+        'Quelle', 'unbekannt', 'unbekannte', 'Datentyp', 'Seite', 'Ja', 'Nein', 'FALSCH', 'WAHR'];
+      expect(JSON.stringify(texts)).not.toMatch(new RegExp(`[äöüß]|\\b(${germanWords.join('|')})\\b`));
+    });
+
+    test('an unknown language gives German', () => {
+      const text = ToTextFactory.codeAsText(code({ type: 'FULL_CREDIT', ruleSets: [] }), 'SIMPLE', 'fr');
+      expect(text.label).toBe('RICHTIG');
     });
   });
 });
