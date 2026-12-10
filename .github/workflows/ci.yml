@@ -12,9 +12,6 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
 
     strategy:
       matrix:
@@ -44,18 +41,6 @@ jobs:
 
       - name: Exercise the Babel TypeScript preset
         run: npm run test:toolchain
-
-      - name: Upload coverage reports
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          files: ./coverage/lcov.info
-          disable_search: true
-          fail_ci_if_error: true
-          # Public fork PRs retain tokenless uploads; owned branches authenticate with OIDC.
-          use_oidc: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-          flags: unittests
-          name: codecov-umbrella
-        if: matrix.node-version == '26.x'
 
   build:
     runs-on: ubuntu-latest
@@ -110,9 +95,6 @@ jobs:
   dotnet-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
 
     steps:
       - name: Checkout code
@@ -174,16 +156,6 @@ jobs:
           path: artifacts/differential/
           if-no-files-found: ignore
           retention-days: 30
-
-      - name: Upload .NET coverage
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          files: dotnet/TestResults/coverage.cobertura.xml
-          disable_search: true
-          fail_ci_if_error: true
-          use_oidc: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-          flags: dotnet
-          name: dotnet-coverage
 
   dotnet-package:
     runs-on: ubuntu-latest
