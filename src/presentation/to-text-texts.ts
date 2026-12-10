@@ -50,7 +50,7 @@ export interface ToTextTexts {
   baseVariable: (variableId: string) => string;
   baseNoValue: (variableId: string) => string;
   manual: (sources: string) => string;
-  // For BASE and MANUAL.
+  // For BASE; for MANUAL without TAKE_EMPTY_AS_VALID, which acts on BASE only.
   baseProcessing: Readonly<Record<BaseProcessingKey, string>>;
   copyOf: (source: string) => string;
   copyWithoutSource: string;

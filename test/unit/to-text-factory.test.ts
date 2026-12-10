@@ -27,6 +27,14 @@ describe('ToTextFactory', () => {
       expect(text).toContain('angezeigt gilt als geändert');
     });
 
+    test('MANUAL names only the notes that act on it', () => {
+      const parameters = {
+        processing: ['TAKE_EMPTY_AS_VALID', 'TAKE_NOT_REACHED_AS_VALUE_CHANGED']
+      } as unknown as VariableSourceParameters;
+      expect(ToTextFactory.sourceAsText('m', 'MANUAL', ['a', 'b'], parameters))
+        .toBe("Manuelle Kodierung von Variablen 'a, b' (nicht erreicht gilt als geändert)");
+    });
+
     test('COPY_VALUE without source returns fallback text', () => {
       const text = ToTextFactory.sourceAsText(
         'x',
@@ -619,7 +627,7 @@ describe('ToTextFactory', () => {
     test('has a text of its own for every valid value', () => {
       [undefined, 'en'].forEach(language => {
         validTexts(language).forEach(text => {
-          expect(text).not.toMatch(/unbekannt|Unbekannt|unknown|Unknown|\?\?/);
+          expect(text).not.toMatch(/unbekannt|Unbekannt|unknown|Unknown|\?\?|undefined/);
         });
       });
     });

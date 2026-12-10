@@ -270,7 +270,7 @@ export abstract class ToTextFactory {
       typeof valueArrayPos === 'number' && valueArrayPos >= 0 ?
         `A${valueArrayPos + 1}` :
         (typeof valueArrayPos === 'string' ?
-          arrayPosMapping[valueArrayPos] :
+          lookup(arrayPosMapping, valueArrayPos) :
           '') || '';
 
     if (!connectText && !arrayPosText) return '';
@@ -292,23 +292,24 @@ export abstract class ToTextFactory {
     language?: string
   ): string {
     const texts = textsFor(language);
-    const baseProcessingText = (): string => {
+    // TAKE_EMPTY_AS_VALID acts on BASE only (normalize/response-status.ts), the other two on MANUAL as well.
+    const baseProcessingText = (withEmptyAsValid: boolean): string => {
       const descriptions: string[] =
         parameters?.processing
-          ?.filter(key => lookup(texts.baseProcessing, key))
+          ?.filter(key => lookup(texts.baseProcessing, key) && (withEmptyAsValid || key !== 'TAKE_EMPTY_AS_VALID'))
           .map(key => lookup(texts.baseProcessing, key) as string) || [];
       return descriptions.length > 0 ? ` (${descriptions.join('; ')})` : '';
     };
     let returnText;
     switch (sourceType) {
       case 'BASE':
-        returnText = `${texts.baseVariable(variableId)}${baseProcessingText()}`;
+        returnText = `${texts.baseVariable(variableId)}${baseProcessingText(true)}`;
         break;
       case 'BASE_NO_VALUE':
         returnText = texts.baseNoValue(variableId);
         break;
       case 'MANUAL':
-        returnText = `${texts.manual(sources.join(', '))}${baseProcessingText()}`;
+        returnText = `${texts.manual((sources ?? []).join(', '))}${baseProcessingText(false)}`;
         break;
       case 'COPY_VALUE':
         returnText = sources?.length ?
