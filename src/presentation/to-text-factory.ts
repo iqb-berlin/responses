@@ -292,22 +292,24 @@ export abstract class ToTextFactory {
     language?: string
   ): string {
     const texts = textsFor(language);
+    const baseProcessingText = (): string => {
+      const descriptions: string[] =
+        parameters?.processing
+          ?.filter(key => lookup(texts.baseProcessing, key))
+          .map(key => lookup(texts.baseProcessing, key) as string) || [];
+      return descriptions.length > 0 ? ` (${descriptions.join('; ')})` : '';
+    };
     let returnText;
     switch (sourceType) {
-      case 'BASE': {
-        const parameterTextsBase: string[] =
-          parameters?.processing
-            ?.filter(key => lookup(texts.baseProcessing, key))
-            .map(key => lookup(texts.baseProcessing, key) as string) || [];
-
-        const parameterTextBase =
-          parameterTextsBase.length > 0 ?
-            ` (${parameterTextsBase.join('; ')})` :
-            '';
-
-        returnText = `${texts.baseVariable(variableId)}${parameterTextBase}`;
+      case 'BASE':
+        returnText = `${texts.baseVariable(variableId)}${baseProcessingText()}`;
         break;
-      }
+      case 'BASE_NO_VALUE':
+        returnText = texts.baseNoValue(variableId);
+        break;
+      case 'MANUAL':
+        returnText = `${texts.manual(sources.join(', '))}${baseProcessingText()}`;
+        break;
       case 'COPY_VALUE':
         returnText = sources?.length ?
           texts.copyOf(sources[0]) :
@@ -351,6 +353,9 @@ export abstract class ToTextFactory {
         returnText = texts.sumScores(sources.join(', '));
         break;
       default:
+        // Every source type of the specification has its case above, so a new one does not compile without
+        // its text. At runtime this is left for invalid input, such as an empty source type.
+        sourceType satisfies never;
         returnText = texts.unknownSource;
     }
     if (['SUM_SCORE', 'SUM_CODE', 'CONCAT_CODE'].includes(sourceType)) {

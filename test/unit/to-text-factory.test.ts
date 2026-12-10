@@ -1,6 +1,9 @@
 import {
   CodeData,
+  CodeType,
   ProcessingParameterType,
+  RuleMethod,
+  SourceProcessingType,
   SourceType,
   VariableSourceParameters
 } from '@iqbspecs/coding-scheme';
@@ -21,7 +24,7 @@ describe('ToTextFactory', () => {
       );
       expect(text).toContain("Basisvariable 'var1'");
       expect(text).toContain('leerer Wert ist gültig');
-      expect(text).toContain('stets als geändert gesehen');
+      expect(text).toContain('angezeigt gilt als geändert');
     });
 
     test('COPY_VALUE without source returns fallback text', () => {
@@ -480,52 +483,147 @@ describe('ToTextFactory', () => {
       expect(variable.codes[0]).toMatchObject({ label: 'INCORRECT', ruleSetDescriptions: ['Value is NULL'] });
     });
 
-    // Every text of the package: all rule methods, code types, source types, processing values, types and formats.
-    const allTexts = (language?: string): string[] => {
-      const methods = ['MATCH', 'MATCH_REGEX', 'NUMERIC_MATCH', 'NUMERIC_RANGE', 'NUMERIC_FULL_RANGE',
-        'NUMERIC_LESS_THAN', 'NUMERIC_MORE_THAN', 'NUMERIC_MAX', 'NUMERIC_MIN', 'IS_EMPTY', 'IS_NULL', 'IS_TRUE',
-        'IS_FALSE', 'OTHER'];
-      const codeTypes = ['UNSET', 'FULL_CREDIT', 'PARTIAL_CREDIT', 'NO_CREDIT', 'TO_CHECK', 'INTENDED_INCOMPLETE',
-        'RESIDUAL', 'RESIDUAL_AUTO'];
-      const results: unknown[] = [
-        ...codeTypes.flatMap(type => [[], [3], [1, 2], [2, 1], ['x'], ['x', 1]].flatMap(parameters => (
-          ['SIMPLE', 'EXTENDED'] as const).map(mode => ToTextFactory.codeAsText(code({
-          type,
-          ruleSets: [{ ruleOperatorAnd: true, rules: [] }, {
-            ruleOperatorAnd: false, rules: methods.map(method => ({ method, parameters }))
-          }]
-        }), mode, language)))),
-        ...['BASE', 'COPY_VALUE', 'CONCAT_CODE', 'SUM_CODE', 'UNIQUE_VALUES', 'SOLVER', 'SUM_SCORE', 'OTHER']
-          .flatMap(type => [[], ['a']].map(sources => ToTextFactory.sourceAsText('v', type as SourceType, sources, {
-            processing: ['TAKE_DISPLAYED_AS_VALUE_CHANGED', 'TAKE_NOT_REACHED_AS_VALUE_CHANGED', 'TAKE_EMPTY_AS_VALID',
-              'SORT', 'REMOVE_ALL_SPACES', 'REMOVE_DISPENSABLE_SPACES', 'TO_NUMBER', 'TO_LOWER_CASE',
-              'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL']
-          } as unknown as VariableSourceParameters, language))),
-        ToTextFactory.processingAsText([
-          'REPLAY_REQUIRED', 'IGNORE_CASE', 'IGNORE_ALL_SPACES', 'IGNORE_DISPENSABLE_SPACES', 'SORT_ARRAY',
-          'ATTACHMENT', 'OTHER'
-        ] as ProcessingParameterType[], '(x)', language),
-        ...['string', 'integer', 'number', 'boolean', 'attachment', 'json', 'no-value', 'other']
-          .flatMap(type => ['text-selection', 'image', 'capture-image', 'audio', 'ggb-file', 'ggb-variable',
-            'non-negative', 'latex', 'math-ml', 'math-table', 'math-text-mix', 'CHEM_ELEMENT_SYMBOLS',
-            'CHEM_MOLECULE', 'other'].map(format => ToTextFactory.varInfoAsText({
-            id: 'v',
-            type,
-            format,
-            multiple: true,
-            nullable: true,
-            valuesComplete: true,
-            page: 'p',
-            values: [{ value: true }, { value: false }],
-            valuePositionLabels: ['x']
-          } as unknown as VariableInfo, language)))
-      ];
-      const stringsIn = (value: unknown): string[] => {
-        if (typeof value === 'string') return [value];
-        return value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
-      };
-      return results.flatMap(stringsIn);
+    // Every value of a type from the specifications: the object does not compile while one is missing or extra,
+    // so a value the specification adds is tested here at once.
+    const allOf = <T extends string>(values: Record<T, true>): T[] => Object.keys(values) as T[];
+    const methods = allOf<RuleMethod>({
+      MATCH: true,
+      MATCH_REGEX: true,
+      NUMERIC_MATCH: true,
+      NUMERIC_RANGE: true,
+      NUMERIC_FULL_RANGE: true,
+      NUMERIC_LESS_THAN: true,
+      NUMERIC_MORE_THAN: true,
+      NUMERIC_MAX: true,
+      NUMERIC_MIN: true,
+      IS_EMPTY: true,
+      IS_NULL: true,
+      IS_TRUE: true,
+      IS_FALSE: true
+    });
+    const codeTypes = allOf<CodeType>({
+      UNSET: true,
+      FULL_CREDIT: true,
+      PARTIAL_CREDIT: true,
+      NO_CREDIT: true,
+      TO_CHECK: true,
+      INTENDED_INCOMPLETE: true,
+      RESIDUAL: true,
+      RESIDUAL_AUTO: true
+    });
+    const sourceTypes = allOf<SourceType>({
+      BASE: true,
+      BASE_NO_VALUE: true,
+      MANUAL: true,
+      COPY_VALUE: true,
+      CONCAT_CODE: true,
+      SUM_CODE: true,
+      SUM_SCORE: true,
+      UNIQUE_VALUES: true,
+      SOLVER: true
+    });
+    const sourceProcessing = allOf<SourceProcessingType>({
+      TO_LOWER_CASE: true,
+      TO_NUMBER: true,
+      REMOVE_ALL_SPACES: true,
+      REMOVE_DISPENSABLE_SPACES: true,
+      TAKE_DISPLAYED_AS_VALUE_CHANGED: true,
+      TAKE_EMPTY_AS_VALID: true,
+      TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL: true,
+      TAKE_EMPTY_AS_ZERO_IF_PARTIAL: true,
+      SORT: true,
+      TAKE_NOT_REACHED_AS_VALUE_CHANGED: true
+    });
+    const processing = allOf<ProcessingParameterType>({
+      IGNORE_CASE: true,
+      IGNORE_ALL_SPACES: true,
+      IGNORE_DISPENSABLE_SPACES: true,
+      SORT_ARRAY: true,
+      REPLAY_REQUIRED: true,
+      CODER_TRAINING_REQUIRED: true,
+      ATTACHMENT: true
+    });
+    const varInfoTypes = allOf<VariableInfo['type']>({
+      STRING: true,
+      INTEGER: true,
+      NUMBER: true,
+      BOOLEAN: true,
+      ATTACHMENT: true,
+      JSON: true,
+      NO_VALUE: true,
+      CODED: true
+    });
+    const varInfoFormats = allOf<Exclude<VariableInfo['format'], ''>>({
+      TEXT_SELECTION: true,
+      IMAGE: true,
+      CAPTURE_IMAGE: true,
+      AUDIO: true,
+      GGB_FILE: true,
+      NON_NEGATIVE: true,
+      LATEX: true,
+      MATH_ML: true,
+      MATH_TABLE: true,
+      MATH_TEXT_MIX: true,
+      GGB_VARIABLE: true,
+      CHEM_ELEMENT_SYMBOLS: true,
+      CHEM_MOLECULE: true
+    });
+    const stringsIn = (value: unknown): string[] => {
+      if (typeof value === 'string') return [value];
+      return value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
     };
+    const codeTexts = (codeMethods: string[], language?: string): unknown[] => codeTypes.flatMap(type => [
+      [], [3], [1, 2], [2, 1], ['x'], ['x', 1]
+    ].flatMap(parameters => (['SIMPLE', 'EXTENDED'] as const).map(mode => ToTextFactory.codeAsText(code({
+      type,
+      ruleSets: [{ ruleOperatorAnd: true, rules: [] }, {
+        ruleOperatorAnd: false, rules: codeMethods.map(method => ({ method, parameters }))
+      }]
+    }), mode, language))));
+    const sourceTexts = (types: string[], language?: string): string[] => types.flatMap(type => [[], ['a']]
+      .map(sources => ToTextFactory.sourceAsText('v', type as SourceType, sources, {
+        processing: sourceProcessing
+      } as unknown as VariableSourceParameters, language)));
+    const varInfoTexts = (types: string[], formats: string[], language?: string): string[][] => types
+      .flatMap(type => formats.map(format => ToTextFactory.varInfoAsText({
+        id: 'v',
+        type,
+        format,
+        multiple: true,
+        nullable: true,
+        valuesComplete: true,
+        page: 'p',
+        values: [{ value: true }, { value: false }],
+        valuePositionLabels: ['x']
+      } as unknown as VariableInfo, language)));
+
+    // Every text the package writes for valid values: all rule methods, code types, source types, processing values,
+    // VariableInfo types and formats of the specifications.
+    const validTexts = (language?: string): string[] => [
+      ...codeTexts(methods, language),
+      ...sourceTexts(sourceTypes, language),
+      ToTextFactory.processingAsText(processing, '(x)', language),
+      ...varInfoTexts(varInfoTypes, varInfoFormats, language)
+    ].flatMap(stringsIn);
+    // And the texts for values no specification knows.
+    const allTexts = (language?: string): string[] => [
+      ...validTexts(language),
+      ...[
+        ...codeTexts(['OTHER'], language),
+        ...sourceTexts(['OTHER', ''], language),
+        ToTextFactory.processingAsText(['OTHER'] as never, undefined, language),
+        ...varInfoTexts(['other'], ['other'], language)
+      ].flatMap(stringsIn)
+    ];
+
+    test('has a text of its own for every valid value', () => {
+      [undefined, 'en'].forEach(language => {
+        validTexts(language).forEach(text => {
+          expect(text).not.toMatch(/unbekannt|Unbekannt|unknown|Unknown|\?\?/);
+        });
+      });
+    });
+
     const wordsIn = (texts: string[]): Set<string> => new Set(texts.flatMap(text => text.match(/\p{L}{2,}/gu) ?? []));
 
     test('leaves no German word in the English texts', () => {

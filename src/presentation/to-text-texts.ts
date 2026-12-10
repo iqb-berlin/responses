@@ -1,17 +1,18 @@
-// The texts of ToTextFactory, one table per language. German is the default. Its texts must stay
-// exactly as they are: the .NET port (Presentation.cs) writes the same German texts, and the
-// parity checks compare both. Parameters, labels and expressions from the coding scheme or the
+// The texts of ToTextFactory, one table per language. German is the default. The .NET port
+// (Presentation.cs) writes the same German texts, and the parity checks compare both: a German text
+// changes in both places at once. Parameters, labels and expressions from the coding scheme or the
 // VariableInfo, and the markers other programs split at ("; (R2) ", " - F1", "A1", "A S"),
 // are not part of these tables.
 
 import type {
   CodeType, ProcessingParameterType, RuleMethod, SourceProcessingType
 } from '@iqbspecs/coding-scheme';
+import type { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface.js';
 
-type VarInfoTypeKey = 'STRING' | 'INTEGER' | 'NUMBER' | 'BOOLEAN' | 'ATTACHMENT' | 'JSON' | 'NO_VALUE';
-type VarInfoFormatKey = 'TEXT_SELECTION' | 'IMAGE' | 'CAPTURE_IMAGE' | 'AUDIO' | 'GGB_FILE' | 'GGB_VARIABLE' |
-  'NON_NEGATIVE' | 'LATEX' | 'MATH_ML' | 'MATH_TABLE' | 'MATH_TEXT_MIX' | 'CHEM_ELEMENT_SYMBOLS' | 'CHEM_MOLECULE';
-// Keys taken from the coding scheme types: a value the specification adds needs its text before this compiles.
+// Keys taken from the types of the specifications: a type, format, rule, code type or processing value the
+// specification adds needs its text before this compiles. The source types are checked in sourceAsText.
+type VarInfoTypeKey = VariableInfo['type'];
+type VarInfoFormatKey = Exclude<VariableInfo['format'], ''>;
 // Range rules are written as whole sentences (numericRange, numericFullRange).
 type CodeRuleKey = Exclude<RuleMethod, 'NUMERIC_RANGE' | 'NUMERIC_FULL_RANGE'>;
 type CodeLabelKey = CodeType;
@@ -20,8 +21,7 @@ type BaseProcessingKey = Extract<SourceProcessingType,
 type UniqueValuesProcessingKey = Extract<SourceProcessingType,
   'REMOVE_ALL_SPACES' | 'REMOVE_DISPENSABLE_SPACES' | 'TO_NUMBER' | 'TO_LOWER_CASE'>;
 type PartialSourceKey = Extract<SourceProcessingType, `${string}_IF_PARTIAL`>;
-// CODER_TRAINING_REQUIRED has no text yet, in .NET neither (#189).
-type ProcessingKey = Exclude<ProcessingParameterType, 'CODER_TRAINING_REQUIRED'>;
+type ProcessingKey = ProcessingParameterType;
 
 // Every language has to name every key: a text added to German without its translation does not compile.
 export interface ToTextTexts {
@@ -48,6 +48,9 @@ export interface ToTextTexts {
   andLink: string;
   orLink: string;
   baseVariable: (variableId: string) => string;
+  baseNoValue: (variableId: string) => string;
+  manual: (sources: string) => string;
+  // For BASE and MANUAL.
   baseProcessing: Readonly<Record<BaseProcessingKey, string>>;
   copyOf: (source: string) => string;
   copyWithoutSource: string;
@@ -101,7 +104,8 @@ const DE: ToTextTexts = {
     BOOLEAN: 'Ja/Nein',
     ATTACHMENT: 'Datei',
     JSON: 'Daten im JSON-Format',
-    NO_VALUE: 'Ohne Antwortwert'
+    NO_VALUE: 'Ohne Antwortwert',
+    CODED: 'Kodierter Wert'
   },
   varInfoFormat: {
     TEXT_SELECTION: 'Textmarkierung',
@@ -149,10 +153,12 @@ const DE: ToTextTexts = {
   andLink: 'UND-Verknüpfung',
   orLink: 'ODER-Verknüpfung',
   baseVariable: variableId => `Basisvariable '${variableId}'`,
+  baseNoValue: variableId => `Basisvariable '${variableId}' ohne Wert`,
+  manual: sources => `Manuelle Kodierung von Variablen '${sources}'`,
   baseProcessing: {
-    TAKE_DISPLAYED_AS_VALUE_CHANGED: 'stets als geändert gesehen',
+    TAKE_DISPLAYED_AS_VALUE_CHANGED: 'angezeigt gilt als geändert',
     TAKE_EMPTY_AS_VALID: 'leerer Wert ist gültig',
-    TAKE_NOT_REACHED_AS_VALUE_CHANGED: 'stets als geändert gesehen'
+    TAKE_NOT_REACHED_AS_VALUE_CHANGED: 'nicht erreicht gilt als geändert'
   },
   copyOf: source => `Kopie von Variable '${source}'`,
   copyWithoutSource: 'Kopie, aber keine Quelle angegeben',
@@ -182,7 +188,8 @@ const DE: ToTextTexts = {
     IGNORE_ALL_SPACES: 'Entfernen aller Leerzeichen vor Kodierung',
     IGNORE_DISPENSABLE_SPACES: 'Entfernen unnötiger Leerzeichen vor Kodierung',
     SORT_ARRAY: 'Sortieren von Listenwerten vor Kodierung',
-    ATTACHMENT: 'Zur Kodierung ist eine separate Datei erforderlich (Bild, Audio)'
+    ATTACHMENT: 'Zur Kodierung ist eine separate Datei erforderlich (Bild, Audio)',
+    CODER_TRAINING_REQUIRED: 'Erhöhter Schulungsaufwand für die Kodierung'
   },
   unknownProcessing: value => `?? unbekannter Wert für Prozessparameter '${value}'`,
   // The line break and the indentation have always been part of this text, in .NET as well.
@@ -211,7 +218,8 @@ const EN: ToTextTexts = {
     BOOLEAN: 'Yes/no',
     ATTACHMENT: 'File',
     JSON: 'Data in JSON format',
-    NO_VALUE: 'No response value'
+    NO_VALUE: 'No response value',
+    CODED: 'Coded value'
   },
   varInfoFormat: {
     TEXT_SELECTION: 'Text selection',
@@ -268,10 +276,12 @@ const EN: ToTextTexts = {
   andLink: 'AND link',
   orLink: 'OR link',
   baseVariable: variableId => `Base variable '${variableId}'`,
+  baseNoValue: variableId => `Base variable '${variableId}' without value`,
+  manual: sources => `Manual coding of variables '${sources}'`,
   baseProcessing: {
-    TAKE_DISPLAYED_AS_VALUE_CHANGED: 'always treated as changed',
+    TAKE_DISPLAYED_AS_VALUE_CHANGED: 'displayed counts as changed',
     TAKE_EMPTY_AS_VALID: 'empty value is valid',
-    TAKE_NOT_REACHED_AS_VALUE_CHANGED: 'always treated as changed'
+    TAKE_NOT_REACHED_AS_VALUE_CHANGED: 'not reached counts as changed'
   },
   copyOf: source => `Copy of variable '${source}'`,
   copyWithoutSource: 'Copy, but no source given',
@@ -301,7 +311,8 @@ const EN: ToTextTexts = {
     IGNORE_ALL_SPACES: 'All spaces are removed before coding',
     IGNORE_DISPENSABLE_SPACES: 'Unnecessary spaces are removed before coding',
     SORT_ARRAY: 'List values are sorted before coding',
-    ATTACHMENT: 'Coding requires a separate file (image, audio)'
+    ATTACHMENT: 'Coding requires a separate file (image, audio)',
+    CODER_TRAINING_REQUIRED: 'Increased coder training effort'
   },
   unknownProcessing: value => `?? unknown value for processing parameter '${value}'`,
   fragmenting: expression => 'An expression was set that extracts parts of the response before coding ' +

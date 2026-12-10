@@ -27,7 +27,7 @@
   {
     "id": "b2",
     "label": "",
-    "source": "Basisvariable 'b2' (stets als geändert gesehen)",
+    "source": "Basisvariable 'b2' (angezeigt gilt als geändert)",
     "processing": "",
     "hasManualInstruction": false,
     "codes": [
@@ -86,7 +86,7 @@
   {
     "id": "b4",
     "label": "",
-    "source": "Basisvariable 'b4' (stets als geändert gesehen)",
+    "source": "Basisvariable 'b4' (nicht erreicht gilt als geändert)",
     "processing": "",
     "hasManualInstruction": false,
     "codes": [
