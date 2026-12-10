@@ -539,6 +539,7 @@ describe('ToTextFactory', () => {
       TAKE_EMPTY_AS_VALID: true,
       TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL: true,
       TAKE_EMPTY_AS_ZERO_IF_PARTIAL: true,
+      TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL: true,
       SORT: true,
       TAKE_NOT_REACHED_AS_VALUE_CHANGED: true
     });

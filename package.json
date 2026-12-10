@@ -61,7 +61,7 @@
     "typescript-compat-5-9": "npm:typescript@5.9.3"
   },
   "dependencies": {
-    "@iqbspecs/coding-scheme": "^3.5.0",
+    "@iqbspecs/coding-scheme": "^3.6.0",
     "@iqbspecs/response": "^2.0.0",
     "@iqbspecs/variable-info": "^2.1.0",
     "mathjs": "^15.3.0"

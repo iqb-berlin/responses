@@ -93,6 +93,8 @@ const getPartialSourceIds = (coding: VariableCodingData, sources: Response[]): R
   return new Set(relevantSources.filter(r => (
     r.status === CODING_SCHEME_STATUS.DISPLAYED && processing.includes('TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL')
   ) || (
+    r.status === CODING_SCHEME_STATUS.NOT_REACHED && processing.includes('TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL')
+  ) || (
     r.status === CODING_SCHEME_STATUS.INVALID && isEmptyPartialValue(r.value) &&
     processing.includes('TAKE_EMPTY_AS_ZERO_IF_PARTIAL')
   )).map(r => r.id));

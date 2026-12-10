@@ -179,7 +179,8 @@ const DE: ToTextTexts = {
   unknownSource: 'Unbekannte Quelle',
   partialSources: {
     TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL: replacement => `angezeigte Quellantworten als ${replacement}`,
-    TAKE_EMPTY_AS_ZERO_IF_PARTIAL: replacement => `leere ungültige Quellantworten als ${replacement}`
+    TAKE_EMPTY_AS_ZERO_IF_PARTIAL: replacement => `leere ungültige Quellantworten als ${replacement}`,
+    TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL: replacement => `nicht erreichte Quellantworten als ${replacement}`
   },
   partialCredit: descriptions => ` (bei mindestens einer regulär kodierten Teilantwort: ${descriptions})`,
   processing: {
@@ -302,7 +303,8 @@ const EN: ToTextTexts = {
   unknownSource: 'Unknown source',
   partialSources: {
     TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL: replacement => `displayed source responses as ${replacement}`,
-    TAKE_EMPTY_AS_ZERO_IF_PARTIAL: replacement => `empty invalid source responses as ${replacement}`
+    TAKE_EMPTY_AS_ZERO_IF_PARTIAL: replacement => `empty invalid source responses as ${replacement}`,
+    TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL: replacement => `unreached source responses as ${replacement}`
   },
   partialCredit: descriptions => ` (if at least one partial response is coded regularly: ${descriptions})`,
   processing: {
