@@ -394,7 +394,16 @@ the package does not publish it to npm.
 - `ToTextFactory.codeAsText`, `sourceAsText`, `processingAsText`, `varInfoAsText` und `CodingSchemeTextFactory.asText` nehmen als letzten, optionalen Parameter eine Sprache an. Mit `'en'` sind die Texte englisch, ohne Angabe oder bei einer unbekannten Sprache deutsch wie bisher. Werte, Bezeichnungen und Ausdrücke aus Kodierschema und VariableInfo bleiben, wie sie sind, ebenso die Trennzeichen zwischen Regeln (`; (R2) `), Fragmenten und Listenpositionen.
 - Texte für Werte der Spezifikationen, die bisher als „unbekannt“ erschienen: Quelltyp `BASE_NO_VALUE` („Basisvariable '…' ohne Wert“), Quelltyp `MANUAL` („Manuelle Kodierung von Variablen '…'“), Verarbeitung `CODER_TRAINING_REQUIRED` („Erhöhter Schulungsaufwand für die Kodierung“) und VariableInfo-Typ `CODED` („Kodierter Wert“).
 - `TAKE_DISPLAYED_AS_VALUE_CHANGED` und `TAKE_NOT_REACHED_AS_VALUE_CHANGED` haben eigene Texte: „angezeigt gilt als geändert“ und „nicht erreicht gilt als geändert“. Bisher hießen beide „stets als geändert gesehen“.
-- .NET-Port: dieselben deutschen Texte, weiter nur deutsch. System.Text.Json 10.0.16 statt 10.0.0 wegen der Sicherheitswarnung GHSA-jhxf-6qff-p2jg.
+- Ein Prozessparameter oder eine Listenposition wie `constructor` erscheint als unbekannt. Bisher stand dort der Quelltext einer Funktion.
+- .NET-Port: dieselben deutschen Texte, weiter nur deutsch. Ein Code mit leerem Typ zeigt wie in TypeScript sein Label. System.Text.Json 10.0.16 statt 10.0.0 wegen der Sicherheitswarnung GHSA-jhxf-6qff-p2jg.
+
+### 5.5.0
+- Natives ESM zusätzlich zu CommonJS. `import` und `require` wählen das passende Format; die bisherigen Einstiege bleiben.
+- VariableInfo 1.x und 2.1 werden gemeinsam unterstützt; Laufzeitabhängigkeit ist `@iqbspecs/variable-info` ab 2.1.0. `validate`, `varInfoAsText` und `VariableList` nehmen auch minimale 2.1-Daten an. Die Typen `LegacyVariableInfo`, `VariableInfoV2` und `VariableInfoInput` beschreiben die Eingaben.
+- Der Datentyptext lautet „Zahl (Fließkomma)“.
+
+### 5.4.0
+- Zwei Optionen für `SUM_SCORE`, `SUM_CODE` und `CONCAT_CODE`, standardmäßig aus: `TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL` und `TAKE_EMPTY_AS_ZERO_IF_PARTIAL`. Ist mindestens eine Quelle regulär kodiert, tragen angezeigte bzw. leere ungültige Quellantworten `0` zur Summe bzw. `x` zur Verkettung bei. Benötigt `@iqbspecs/coding-scheme` ab 3.5.0.
 
 ### 5.3.1
 - `normalizeVariableInfoFormat` versteht die Formate der Chemie-Widgets auch in 1.x-Schreibweise: `chem-element-symbols` und `chem-molecule`. Das Studio schreibt sie so in die Unit-XML, weil die Unit-XSD nur kleingeschriebene Formate zulässt. `varInfoAsText` benennt sie damit wie `CHEM_ELEMENT_SYMBOLS` und `CHEM_MOLECULE`; bisher hätte es `unbekannt "…"` angezeigt.
