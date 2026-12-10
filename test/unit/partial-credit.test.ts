@@ -159,7 +159,10 @@ describe.each(methods)('%s partial credit', method => {
     expect(text).toContain('mindestens einer regulär kodierten Teilantwort');
     expect(text).toContain(`angezeigte Quellantworten als ${method === 'CONCAT_CODE' ? 'x' : '0'}`);
     expect(text).toContain('leere ungültige Quellantworten');
-    expect(text).toContain(`nicht erreichte Quellantworten als ${method === 'CONCAT_CODE' ? 'x' : '0'}`);
+    const replacement = method === 'CONCAT_CODE' ? 'x' : '0';
+    expect(text).toContain(`nicht erreichte Quellantworten als ${replacement}`);
+    const english = ToTextFactory.sourceAsText('derived', method, ['a', 'b'], derived.sourceParameters, 'en');
+    expect(english).toContain(`unreached source responses as ${replacement}`);
   });
 });
 

@@ -1,11 +1,14 @@
 import {
   CodeData,
+  CodeType,
   ProcessingParameterType,
+  RuleMethod,
+  SourceProcessingType,
   SourceType,
   VariableSourceParameters
 } from '@iqbspecs/coding-scheme';
 import { VariableInfo } from '@iqbspecs/variable-info/variable-info.interface';
-import { ToTextFactory } from '../../src';
+import { CodingSchemeTextFactory, ToTextFactory } from '../../src';
 
 describe('ToTextFactory', () => {
   describe('sourceAsText', () => {
@@ -21,7 +24,15 @@ describe('ToTextFactory', () => {
       );
       expect(text).toContain("Basisvariable 'var1'");
       expect(text).toContain('leerer Wert ist gültig');
-      expect(text).toContain('stets als geändert gesehen');
+      expect(text).toContain('angezeigt gilt als geändert');
+    });
+
+    test('MANUAL names only the notes that act on it', () => {
+      const parameters = {
+        processing: ['TAKE_EMPTY_AS_VALID', 'TAKE_NOT_REACHED_AS_VALUE_CHANGED']
+      } as unknown as VariableSourceParameters;
+      expect(ToTextFactory.sourceAsText('m', 'MANUAL', ['a', 'b'], parameters))
+        .toBe("Manuelle Kodierung von Variablen 'a, b' (nicht erreicht gilt als geändert)");
     });
 
     test('COPY_VALUE without source returns fallback text', () => {
@@ -407,6 +418,243 @@ describe('ToTextFactory', () => {
       const text = ToTextFactory.codeAsText(code, 'EXTENDED')
         .ruleSetDescriptions[0];
       expect(text).toContain('(A1)');
+    });
+  });
+
+  describe('in English (#187)', () => {
+    const code = (data: object): CodeData => ({
+      id: 1, score: 1, ruleSetOperatorAnd: false, manualInstruction: '', ...data
+    }) as unknown as CodeData;
+
+    test('codeAsText SIMPLE writes the code type, the values and the connectors in English', () => {
+      const text = ToTextFactory.codeAsText(code({
+        type: 'FULL_CREDIT',
+        ruleSets: [{
+          ruleOperatorAnd: true,
+          rules: [{ method: 'MATCH', parameters: ['a\nb'] }, { method: 'IS_EMPTY' }]
+        }]
+      }), 'SIMPLE', 'en');
+
+      expect(text.label).toBe('CORRECT');
+      expect(text.ruleSetDescriptions).toEqual(['a\nOR\nb\n\nAND\n\nEmpty value']);
+    });
+
+    test('codeAsText EXTENDED keeps the markers the studio splits at', () => {
+      const text = ToTextFactory.codeAsText(code({
+        type: 'UNSET',
+        label: 'X',
+        ruleSets: [
+          { ruleOperatorAnd: false, rules: [] },
+          {
+            ruleOperatorAnd: true,
+            valueArrayPos: 0,
+            rules: [{ method: 'NUMERIC_FULL_RANGE', parameters: [1, 3] }, { method: 'IS_TRUE', fragment: 0 }]
+          }
+        ]
+      }), 'EXTENDED', 'en');
+
+      expect(text.ruleSetDescriptions).toEqual([
+        'Rule set 1: No rules defined.',
+        "Rule set 2: (R1) Value is at least '1' and at most '3'; (R2) Value is TRUE - F1 (AND link; A1)"
+      ]);
+    });
+
+    test('sourceAsText, processingAsText and varInfoAsText write English', () => {
+      expect(ToTextFactory.sourceAsText('s', 'SUM_SCORE' as SourceType, ['a', 'b'], {
+        processing: ['TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL']
+      } as unknown as VariableSourceParameters, 'en')).toBe(
+        "Scores of variables 'a, b' summed (if at least one partial response is coded regularly: " +
+        'displayed source responses as 0)'
+      );
+      expect(ToTextFactory.processingAsText(['IGNORE_CASE'], '(x)', 'en')).toBe(
+        'Upper/lower case is ignored; An expression was set that extracts parts of the response before coding ' +
+        "(fragmenting): '(x)'"
+      );
+      expect(ToTextFactory.varInfoAsText({
+        id: 'v', type: 'number', format: 'latex', multiple: true, values: [{ value: true }]
+      } as unknown as VariableInfo, 'en')).toEqual([
+        'Data type: Number (floating point); Format: Mathematical formula in LaTeX format; list/multiple',
+        'Possible values: "Yes/true"'
+      ]);
+    });
+
+    test('CodingSchemeTextFactory.asText passes the language on', () => {
+      const [variable] = CodingSchemeTextFactory.asText([{
+        id: 'v',
+        sourceType: 'BASE',
+        processing: ['IGNORE_CASE'],
+        codes: [code({ type: 'NO_CREDIT', ruleSets: [{ ruleOperatorAnd: false, rules: [{ method: 'IS_NULL' }] }] })]
+      }] as never, 'SIMPLE', 'en');
+
+      expect(variable.source).toBe("Base variable 'v'");
+      expect(variable.processing).toBe('Upper/lower case is ignored');
+      expect(variable.codes[0]).toMatchObject({ label: 'INCORRECT', ruleSetDescriptions: ['Value is NULL'] });
+    });
+
+    // Every value of a type from the specifications: the object does not compile while one is missing or extra,
+    // so a value the specification adds is tested here at once.
+    const allOf = <T extends string>(values: Record<T, true>): T[] => Object.keys(values) as T[];
+    const methods = allOf<RuleMethod>({
+      MATCH: true,
+      MATCH_REGEX: true,
+      NUMERIC_MATCH: true,
+      NUMERIC_RANGE: true,
+      NUMERIC_FULL_RANGE: true,
+      NUMERIC_LESS_THAN: true,
+      NUMERIC_MORE_THAN: true,
+      NUMERIC_MAX: true,
+      NUMERIC_MIN: true,
+      IS_EMPTY: true,
+      IS_NULL: true,
+      IS_TRUE: true,
+      IS_FALSE: true
+    });
+    const codeTypes = allOf<CodeType>({
+      UNSET: true,
+      FULL_CREDIT: true,
+      PARTIAL_CREDIT: true,
+      NO_CREDIT: true,
+      TO_CHECK: true,
+      INTENDED_INCOMPLETE: true,
+      RESIDUAL: true,
+      RESIDUAL_AUTO: true
+    });
+    const sourceTypes = allOf<SourceType>({
+      BASE: true,
+      BASE_NO_VALUE: true,
+      MANUAL: true,
+      COPY_VALUE: true,
+      CONCAT_CODE: true,
+      SUM_CODE: true,
+      SUM_SCORE: true,
+      UNIQUE_VALUES: true,
+      SOLVER: true
+    });
+    const sourceProcessing = allOf<SourceProcessingType>({
+      TO_LOWER_CASE: true,
+      TO_NUMBER: true,
+      REMOVE_ALL_SPACES: true,
+      REMOVE_DISPENSABLE_SPACES: true,
+      TAKE_DISPLAYED_AS_VALUE_CHANGED: true,
+      TAKE_EMPTY_AS_VALID: true,
+      TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL: true,
+      TAKE_EMPTY_AS_ZERO_IF_PARTIAL: true,
+      TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL: true,
+      SORT: true,
+      TAKE_NOT_REACHED_AS_VALUE_CHANGED: true
+    });
+    const processing = allOf<ProcessingParameterType>({
+      IGNORE_CASE: true,
+      IGNORE_ALL_SPACES: true,
+      IGNORE_DISPENSABLE_SPACES: true,
+      SORT_ARRAY: true,
+      REPLAY_REQUIRED: true,
+      CODER_TRAINING_REQUIRED: true,
+      ATTACHMENT: true
+    });
+    const varInfoTypes = allOf<VariableInfo['type']>({
+      STRING: true,
+      INTEGER: true,
+      NUMBER: true,
+      BOOLEAN: true,
+      ATTACHMENT: true,
+      JSON: true,
+      NO_VALUE: true,
+      CODED: true
+    });
+    const varInfoFormats = allOf<Exclude<VariableInfo['format'], ''>>({
+      TEXT_SELECTION: true,
+      IMAGE: true,
+      CAPTURE_IMAGE: true,
+      AUDIO: true,
+      GGB_FILE: true,
+      NON_NEGATIVE: true,
+      LATEX: true,
+      MATH_ML: true,
+      MATH_TABLE: true,
+      MATH_TEXT_MIX: true,
+      GGB_VARIABLE: true,
+      CHEM_ELEMENT_SYMBOLS: true,
+      CHEM_MOLECULE: true
+    });
+    const stringsIn = (value: unknown): string[] => {
+      if (typeof value === 'string') return [value];
+      return value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
+    };
+    const codeTexts = (codeMethods: string[], language?: string): unknown[] => codeTypes.flatMap(type => [
+      [], [3], [1, 2], [2, 1], ['x'], ['x', 1]
+    ].flatMap(parameters => (['SIMPLE', 'EXTENDED'] as const).map(mode => ToTextFactory.codeAsText(code({
+      type,
+      ruleSets: [{ ruleOperatorAnd: true, rules: [] }, {
+        ruleOperatorAnd: false, rules: codeMethods.map(method => ({ method, parameters }))
+      }]
+    }), mode, language))));
+    const sourceTexts = (types: string[], language?: string): string[] => types.flatMap(type => [[], ['a']]
+      .map(sources => ToTextFactory.sourceAsText('v', type as SourceType, sources, {
+        processing: sourceProcessing
+      } as unknown as VariableSourceParameters, language)));
+    const varInfoTexts = (types: string[], formats: string[], language?: string): string[][] => types
+      .flatMap(type => formats.map(format => ToTextFactory.varInfoAsText({
+        id: 'v',
+        type,
+        format,
+        multiple: true,
+        nullable: true,
+        valuesComplete: true,
+        page: 'p',
+        values: [{ value: true }, { value: false }],
+        valuePositionLabels: ['x']
+      } as unknown as VariableInfo, language)));
+
+    // Every text the package writes for valid values: all rule methods, code types, source types, processing values,
+    // VariableInfo types and formats of the specifications.
+    const validTexts = (language?: string): string[] => [
+      ...codeTexts(methods, language),
+      ...sourceTexts(sourceTypes, language),
+      ToTextFactory.processingAsText(processing, '(x)', language),
+      ...varInfoTexts(varInfoTypes, varInfoFormats, language)
+    ].flatMap(stringsIn);
+    // And the texts for values no specification knows.
+    const allTexts = (language?: string): string[] => [
+      ...validTexts(language),
+      ...[
+        ...codeTexts(['OTHER'], language),
+        ...sourceTexts(['OTHER', ''], language),
+        ToTextFactory.processingAsText(['OTHER'] as never, undefined, language),
+        ...varInfoTexts(['other'], ['other'], language)
+      ].flatMap(stringsIn)
+    ];
+
+    test('has a text of its own for every valid value', () => {
+      [undefined, 'en'].forEach(language => {
+        validTexts(language).forEach(text => {
+          expect(text).not.toMatch(/unbekannt|Unbekannt|unknown|Unknown|\?\?|undefined/);
+        });
+      });
+    });
+
+    const wordsIn = (texts: string[]): Set<string> => new Set(texts.flatMap(text => text.match(/\p{L}{2,}/gu) ?? []));
+
+    test('leaves no German word in the English texts', () => {
+      const englishTexts = allTexts('en');
+      const germanWords = wordsIn(allTexts());
+      const sharedWords = [...wordsIn(englishTexts)].filter(word => germanWords.has(word)).sort();
+
+      expect(englishTexts.join('\n')).not.toMatch(/[äöüÄÖÜß]/);
+      // Names, values from the test data and words that both languages spell alike.
+      expect(sharedWords).toEqual(['Audio', 'Codes', 'Format', 'GeoGebra', 'JSON', 'LaTeX', 'MathML', 'NULL', 'OTHER',
+        'Problem', 'Scores', 'String', 'Text', 'Variable', 'in', 'null', 'other', 'separate', 'unique']);
+    });
+
+    test('takes no inherited member of a table for a text', () => {
+      expect(ToTextFactory.processingAsText(['constructor'] as never)).toBe(
+        "?? unbekannter Wert für Prozessparameter 'constructor'"
+      );
+    });
+
+    test('an unknown language gives German', () => {
+      const text = ToTextFactory.codeAsText(code({ type: 'FULL_CREDIT', ruleSets: [] }), 'SIMPLE', 'fr');
+      expect(text.label).toBe('RICHTIG');
     });
   });
 });

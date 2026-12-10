@@ -13,7 +13,8 @@ public static class ToTextFactory
         ["BOOLEAN"] = "Ja/Nein",
         ["ATTACHMENT"] = "Datei",
         ["JSON"] = "Daten im JSON-Format",
-        ["NO_VALUE"] = "Ohne Antwortwert"
+        ["NO_VALUE"] = "Ohne Antwortwert",
+        ["CODED"] = "Kodierter Wert"
     };
     private static readonly IReadOnlyDictionary<string, string> FormatText = new Dictionary<string, string>
     {
@@ -67,17 +68,28 @@ public static class ToTextFactory
         IReadOnlyList<string> sources,
         VariableSourceParameters? parameters = null)
     {
+        var baseMessages = new Dictionary<string, string>
+        {
+            ["TAKE_DISPLAYED_AS_VALUE_CHANGED"] = "angezeigt gilt als geändert",
+            ["TAKE_EMPTY_AS_VALID"] = "leerer Wert ist gültig",
+            ["TAKE_NOT_REACHED_AS_VALUE_CHANGED"] = "nicht erreicht gilt als geändert"
+        };
+        // TAKE_EMPTY_AS_VALID acts on BASE only, the other two on MANUAL as well.
+        string BaseText(bool withEmptyAsValid)
+        {
+            var baseTexts = (parameters?.Processing ?? [])
+                .Where(key => baseMessages.ContainsKey(key) && (withEmptyAsValid || key != "TAKE_EMPTY_AS_VALID"))
+                .Select(key => baseMessages[key]).ToList();
+            return baseTexts.Count > 0 ? $" ({string.Join("; ", baseTexts)})" : string.Empty;
+        }
         switch (sourceType)
         {
             case "BASE":
-                var baseMessages = new Dictionary<string, string>
-                {
-                    ["TAKE_DISPLAYED_AS_VALUE_CHANGED"] = "stets als geändert gesehen",
-                    ["TAKE_EMPTY_AS_VALID"] = "leerer Wert ist gültig",
-                    ["TAKE_NOT_REACHED_AS_VALUE_CHANGED"] = "stets als geändert gesehen"
-                };
-                var baseTexts = (parameters?.Processing ?? []).Where(baseMessages.ContainsKey).Select(key => baseMessages[key]).ToList();
-                return $"Basisvariable '{variableId}'" + (baseTexts.Count > 0 ? $" ({string.Join("; ", baseTexts)})" : string.Empty);
+                return $"Basisvariable '{variableId}'" + BaseText(true);
+            case "BASE_NO_VALUE":
+                return $"Basisvariable '{variableId}' ohne Wert";
+            case "MANUAL":
+                return $"Manuelle Kodierung von Variablen '{string.Join(", ", sources)}'" + BaseText(false);
             case "COPY_VALUE":
                 return sources.Count > 0 ? $"Kopie von Variable '{sources[0]}'" : "Kopie, aber keine Quelle angegeben";
             case "CONCAT_CODE":
@@ -131,7 +143,8 @@ public static class ToTextFactory
             ["IGNORE_ALL_SPACES"] = "Entfernen aller Leerzeichen vor Kodierung",
             ["IGNORE_DISPENSABLE_SPACES"] = "Entfernen unnötiger Leerzeichen vor Kodierung",
             ["SORT_ARRAY"] = "Sortieren von Listenwerten vor Kodierung",
-            ["ATTACHMENT"] = "Zur Kodierung ist eine separate Datei erforderlich (Bild, Audio)"
+            ["ATTACHMENT"] = "Zur Kodierung ist eine separate Datei erforderlich (Bild, Audio)",
+            ["CODER_TRAINING_REQUIRED"] = "Erhöhter Schulungsaufwand für die Kodierung"
         };
         var text = string.Join(", ", processing.Select(value => descriptions.TryGetValue(value, out var description)
             ? description : $"?? unbekannter Wert für Prozessparameter '{value}'"));
@@ -146,7 +159,8 @@ public static class ToTextFactory
     /// <summary>Formats one code definition in SIMPLE or EXTENDED mode.</summary>
     public static CodeAsText CodeAsText(CodeData code, string mode = "EXTENDED")
     {
-        var type = code.Type ?? "UNSET";
+        // An empty type counts as UNSET, as in TypeScript.
+        var type = code.Type is { Length: > 0 } codeType ? codeType : "UNSET";
         string? label = type == "UNSET" ? code.Label : Labels.GetValueOrDefault(type);
         if (mode == "SIMPLE" && type != "UNSET") label = label?.ToUpperInvariant();
         var descriptions = (code.RuleSets ?? []).Select((set, index) => RuleSetDescription(code, set, index, mode)).ToList();
