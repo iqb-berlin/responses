@@ -4,19 +4,24 @@
 // VariableInfo, and the markers other programs split at ("; (R2) ", " - F1", "A1", "A S"),
 // are not part of these tables.
 
+import type {
+  CodeType, ProcessingParameterType, RuleMethod, SourceProcessingType
+} from '@iqbspecs/coding-scheme';
+
 type VarInfoTypeKey = 'STRING' | 'INTEGER' | 'NUMBER' | 'BOOLEAN' | 'ATTACHMENT' | 'JSON' | 'NO_VALUE';
 type VarInfoFormatKey = 'TEXT_SELECTION' | 'IMAGE' | 'CAPTURE_IMAGE' | 'AUDIO' | 'GGB_FILE' | 'GGB_VARIABLE' |
   'NON_NEGATIVE' | 'LATEX' | 'MATH_ML' | 'MATH_TABLE' | 'MATH_TEXT_MIX' | 'CHEM_ELEMENT_SYMBOLS' | 'CHEM_MOLECULE';
-type CodeRuleKey = 'MATCH' | 'MATCH_REGEX' | 'NUMERIC_MATCH' | 'NUMERIC_LESS_THAN' | 'NUMERIC_MORE_THAN' |
-  'NUMERIC_MAX' | 'NUMERIC_MIN' | 'IS_EMPTY' | 'IS_NULL' | 'IS_TRUE' | 'IS_FALSE';
-type CodeLabelKey = 'UNSET' | 'FULL_CREDIT' | 'PARTIAL_CREDIT' | 'NO_CREDIT' | 'TO_CHECK' | 'INTENDED_INCOMPLETE' |
-  'RESIDUAL' | 'RESIDUAL_AUTO';
-type BaseProcessingKey = 'TAKE_DISPLAYED_AS_VALUE_CHANGED' | 'TAKE_EMPTY_AS_VALID' |
-  'TAKE_NOT_REACHED_AS_VALUE_CHANGED';
-type UniqueValuesProcessingKey = 'REMOVE_ALL_SPACES' | 'REMOVE_DISPENSABLE_SPACES' | 'TO_NUMBER' | 'TO_LOWER_CASE';
-type PartialSourceKey = 'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL' | 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL';
-type ProcessingKey = 'REPLAY_REQUIRED' | 'IGNORE_CASE' | 'IGNORE_ALL_SPACES' | 'IGNORE_DISPENSABLE_SPACES' |
-  'SORT_ARRAY' | 'ATTACHMENT';
+// Keys taken from the coding scheme types: a value the specification adds needs its text before this compiles.
+// Range rules are written as whole sentences (numericRange, numericFullRange).
+type CodeRuleKey = Exclude<RuleMethod, 'NUMERIC_RANGE' | 'NUMERIC_FULL_RANGE'>;
+type CodeLabelKey = CodeType;
+type BaseProcessingKey = Extract<SourceProcessingType,
+  'TAKE_DISPLAYED_AS_VALUE_CHANGED' | 'TAKE_EMPTY_AS_VALID' | 'TAKE_NOT_REACHED_AS_VALUE_CHANGED'>;
+type UniqueValuesProcessingKey = Extract<SourceProcessingType,
+  'REMOVE_ALL_SPACES' | 'REMOVE_DISPENSABLE_SPACES' | 'TO_NUMBER' | 'TO_LOWER_CASE'>;
+type PartialSourceKey = Extract<SourceProcessingType, `${string}_IF_PARTIAL`>;
+// CODER_TRAINING_REQUIRED has no text yet, in .NET neither (#189).
+type ProcessingKey = Exclude<ProcessingParameterType, 'CODER_TRAINING_REQUIRED'>;
 
 // Every language has to name every key: a text added to German without its translation does not compile.
 export interface ToTextTexts {
@@ -73,6 +78,21 @@ export interface ToTextTexts {
   page: (page: string) => string;
 }
 
+// The single rules, which the German range sentences are built from as well.
+const DE_CODE_RULE: ToTextTexts['codeRule'] = {
+  MATCH: 'Übereinstimmung (Zahl/Text) mit',
+  MATCH_REGEX: 'Übereinstimmung (reg. Ausdruck) mit',
+  NUMERIC_MATCH: 'Übereinstimmung (numerisch) mit',
+  NUMERIC_LESS_THAN: 'Wert geringer als',
+  NUMERIC_MORE_THAN: 'Wert größer als',
+  NUMERIC_MAX: 'Wert ist maximal',
+  NUMERIC_MIN: 'Wert ist mindestens',
+  IS_EMPTY: 'Leerer Wert',
+  IS_NULL: 'Wert ist NULL',
+  IS_TRUE: 'Wert ist WAHR',
+  IS_FALSE: 'Wert ist FALSCH'
+};
+
 const DE: ToTextTexts = {
   varInfoType: {
     STRING: 'String/Text',
@@ -99,19 +119,7 @@ const DE: ToTextTexts = {
     CHEM_ELEMENT_SYMBOLS: 'Chemische Elementsymbole (durch Leerzeichen getrennt)',
     CHEM_MOLECULE: 'Molekül mit Bild (JSON)'
   },
-  codeRule: {
-    MATCH: 'Übereinstimmung (Zahl/Text) mit',
-    MATCH_REGEX: 'Übereinstimmung (reg. Ausdruck) mit',
-    NUMERIC_MATCH: 'Übereinstimmung (numerisch) mit',
-    NUMERIC_LESS_THAN: 'Wert geringer als',
-    NUMERIC_MORE_THAN: 'Wert größer als',
-    NUMERIC_MAX: 'Wert ist maximal',
-    NUMERIC_MIN: 'Wert ist mindestens',
-    IS_EMPTY: 'Leerer Wert',
-    IS_NULL: 'Wert ist NULL',
-    IS_TRUE: 'Wert ist WAHR',
-    IS_FALSE: 'Wert ist FALSCH'
-  },
+  codeRule: DE_CODE_RULE,
   codeLabel: {
     UNSET: '-',
     FULL_CREDIT: 'richtig',
@@ -132,8 +140,10 @@ const DE: ToTextTexts = {
   comparisonValuesInvalid: 'VERGLEICHSWERTE UNGÜLTIG',
   wrongParameterCount: 'FALSCHE PARAMETERZAHL',
   wrongParameterCountOrType: 'FALSCHE PARAMETERZAHL/TYPFEHLER',
-  numericRange: (lower, upper) => `Wert größer als '${lower}' und Wert ist maximal '${upper}'`,
-  numericFullRange: (lower, upper) => `Wert ist mindestens '${lower}' und Wert ist maximal '${upper}'`,
+  numericRange: (lower, upper) => `${DE_CODE_RULE.NUMERIC_MORE_THAN} '${lower}' und ` +
+    `${DE_CODE_RULE.NUMERIC_MAX} '${upper}'`,
+  numericFullRange: (lower, upper) => `${DE_CODE_RULE.NUMERIC_MIN} '${lower}' und ` +
+    `${DE_CODE_RULE.NUMERIC_MAX} '${upper}'`,
   and: 'UND',
   or: 'ODER',
   andLink: 'UND-Verknüpfung',

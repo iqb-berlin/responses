@@ -19,8 +19,10 @@ type RuleData = {
   fragment?: number;
 };
 
-// Looks a key up as the tables were looked up before they had typed keys.
-const lookup = (table: object, key: string): string | undefined => (table as Record<string, string>)[key];
+// Looks up a key that comes from the coding scheme; inherited members such as 'constructor' are no key.
+const lookup = (table: object, key: string): string | undefined => (
+  Object.prototype.hasOwnProperty.call(table, key) ? (table as Record<string, string>)[key] : undefined
+);
 
 export abstract class ToTextFactory {
   private static getCodeType(code: CodeData): string {

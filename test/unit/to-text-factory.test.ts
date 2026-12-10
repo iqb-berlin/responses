@@ -480,28 +480,31 @@ describe('ToTextFactory', () => {
       expect(variable.codes[0]).toMatchObject({ label: 'INCORRECT', ruleSetDescriptions: ['Value is NULL'] });
     });
 
-    test('leaves no German word in the English texts', () => {
+    // Every text of the package: all rule methods, code types, source types, processing values, types and formats.
+    const allTexts = (language?: string): string[] => {
       const methods = ['MATCH', 'MATCH_REGEX', 'NUMERIC_MATCH', 'NUMERIC_RANGE', 'NUMERIC_FULL_RANGE',
         'NUMERIC_LESS_THAN', 'NUMERIC_MORE_THAN', 'NUMERIC_MAX', 'NUMERIC_MIN', 'IS_EMPTY', 'IS_NULL', 'IS_TRUE',
         'IS_FALSE', 'OTHER'];
       const codeTypes = ['UNSET', 'FULL_CREDIT', 'PARTIAL_CREDIT', 'NO_CREDIT', 'TO_CHECK', 'INTENDED_INCOMPLETE',
         'RESIDUAL', 'RESIDUAL_AUTO'];
-      const texts = [
+      const results: unknown[] = [
         ...codeTypes.flatMap(type => [[], [3], [1, 2], [2, 1], ['x'], ['x', 1]].flatMap(parameters => (
           ['SIMPLE', 'EXTENDED'] as const).map(mode => ToTextFactory.codeAsText(code({
           type,
           ruleSets: [{ ruleOperatorAnd: true, rules: [] }, {
             ruleOperatorAnd: false, rules: methods.map(method => ({ method, parameters }))
           }]
-        }), mode, 'en')))),
+        }), mode, language)))),
         ...['BASE', 'COPY_VALUE', 'CONCAT_CODE', 'SUM_CODE', 'UNIQUE_VALUES', 'SOLVER', 'SUM_SCORE', 'OTHER']
           .flatMap(type => [[], ['a']].map(sources => ToTextFactory.sourceAsText('v', type as SourceType, sources, {
-            processing: ['TAKE_DISPLAYED_AS_VALUE_CHANGED', 'TAKE_EMPTY_AS_VALID', 'SORT', 'REMOVE_ALL_SPACES',
-              'REMOVE_DISPENSABLE_SPACES', 'TO_NUMBER', 'TO_LOWER_CASE', 'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL',
-              'TAKE_EMPTY_AS_ZERO_IF_PARTIAL']
-          } as unknown as VariableSourceParameters, 'en'))),
-        ToTextFactory.processingAsText(['REPLAY_REQUIRED', 'IGNORE_CASE', 'IGNORE_ALL_SPACES',
-          'IGNORE_DISPENSABLE_SPACES', 'SORT_ARRAY', 'ATTACHMENT', 'OTHER'] as ProcessingParameterType[], '(x)', 'en'),
+            processing: ['TAKE_DISPLAYED_AS_VALUE_CHANGED', 'TAKE_NOT_REACHED_AS_VALUE_CHANGED', 'TAKE_EMPTY_AS_VALID',
+              'SORT', 'REMOVE_ALL_SPACES', 'REMOVE_DISPENSABLE_SPACES', 'TO_NUMBER', 'TO_LOWER_CASE',
+              'TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL', 'TAKE_EMPTY_AS_ZERO_IF_PARTIAL']
+          } as unknown as VariableSourceParameters, language))),
+        ToTextFactory.processingAsText([
+          'REPLAY_REQUIRED', 'IGNORE_CASE', 'IGNORE_ALL_SPACES', 'IGNORE_DISPENSABLE_SPACES', 'SORT_ARRAY',
+          'ATTACHMENT', 'OTHER'
+        ] as ProcessingParameterType[], '(x)', language),
         ...['string', 'integer', 'number', 'boolean', 'attachment', 'json', 'no-value', 'other']
           .flatMap(type => ['text-selection', 'image', 'capture-image', 'audio', 'ggb-file', 'ggb-variable',
             'non-negative', 'latex', 'math-ml', 'math-table', 'math-text-mix', 'CHEM_ELEMENT_SYMBOLS',
@@ -515,12 +518,31 @@ describe('ToTextFactory', () => {
             page: 'p',
             values: [{ value: true }, { value: false }],
             valuePositionLabels: ['x']
-          } as unknown as VariableInfo, 'en')))
+          } as unknown as VariableInfo, language)))
       ];
+      const stringsIn = (value: unknown): string[] => {
+        if (typeof value === 'string') return [value];
+        return value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
+      };
+      return results.flatMap(stringsIn);
+    };
+    const wordsIn = (texts: string[]): Set<string> => new Set(texts.flatMap(text => text.match(/\p{L}{2,}/gu) ?? []));
 
-      const germanWords = ['und', 'oder', 'UND', 'ODER', 'Wert', 'Werte', 'Regel', 'Regelset', 'Kopie', 'Variablen',
-        'Quelle', 'unbekannt', 'unbekannte', 'Datentyp', 'Seite', 'Ja', 'Nein', 'FALSCH', 'WAHR'];
-      expect(JSON.stringify(texts)).not.toMatch(new RegExp(`[äöüß]|\\b(${germanWords.join('|')})\\b`));
+    test('leaves no German word in the English texts', () => {
+      const englishTexts = allTexts('en');
+      const germanWords = wordsIn(allTexts());
+      const sharedWords = [...wordsIn(englishTexts)].filter(word => germanWords.has(word)).sort();
+
+      expect(englishTexts.join('\n')).not.toMatch(/[äöüÄÖÜß]/);
+      // Names, values from the test data and words that both languages spell alike.
+      expect(sharedWords).toEqual(['Audio', 'Codes', 'Format', 'GeoGebra', 'JSON', 'LaTeX', 'MathML', 'NULL', 'OTHER',
+        'Problem', 'Scores', 'String', 'Text', 'Variable', 'in', 'null', 'other', 'separate', 'unique']);
+    });
+
+    test('takes no inherited member of a table for a text', () => {
+      expect(ToTextFactory.processingAsText(['constructor'] as never)).toBe(
+        "?? unbekannter Wert für Prozessparameter 'constructor'"
+      );
     });
 
     test('an unknown language gives German', () => {
