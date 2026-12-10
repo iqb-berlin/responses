@@ -11,67 +11,18 @@ import { VariableInfoInput } from '../variable-info.js';
 import { CodeAsText, CodingToTextMode } from '../coding-interfaces.js';
 import { CodingFactory } from '../coding-factory.js';
 import { normalizeVariableInfoFormat, normalizeVariableInfoType } from '../normalize/variable-info-spelling.js';
-
-// Keyed by the VariableInfo 2.x spelling; values in 1.x spelling are
-// normalized before the lookup.
-const VARINFO_TYPE_TEXT: Readonly<Record<string, string>> = {
-  STRING: 'String/Text',
-  INTEGER: 'Ganze Zahl',
-  NUMBER: 'Zahl (Fließkomma)',
-  BOOLEAN: 'Ja/Nein',
-  ATTACHMENT: 'Datei',
-  JSON: 'Daten im JSON-Format',
-  NO_VALUE: 'Ohne Antwortwert'
-};
-const VARINFO_FORMAT_TEXT: Readonly<Record<string, string>> = {
-  TEXT_SELECTION: 'Textmarkierung',
-  IMAGE: 'Bild',
-  CAPTURE_IMAGE: 'Foto',
-  AUDIO: 'Sprachaufnahme',
-  GGB_FILE: 'GeoGebra-Definition',
-  GGB_VARIABLE: 'GeoGebra-Variable',
-  NON_NEGATIVE: 'Nicht negativ',
-  LATEX: 'Mathematische Formel im LaTeX-Format',
-  MATH_ML: 'Mathematische Formel im Html-Format, MathML eingebettet',
-  MATH_TABLE: 'Tabelle mit Zahlen für Rechenkästchen (JSON)',
-  MATH_TEXT_MIX: 'Text und mathematische Formeln gemischt',
-  // Added in VariableInfo 2.1, which has no 1.x spelling for them.
-  CHEM_ELEMENT_SYMBOLS: 'Chemische Elementsymbole (durch Leerzeichen getrennt)',
-  CHEM_MOLECULE: 'Molekül mit Bild (JSON)'
-};
-
-const CODE_RULE_TEXT = {
-  MATCH: 'Übereinstimmung (Zahl/Text) mit',
-  MATCH_REGEX: 'Übereinstimmung (reg. Ausdruck) mit',
-  NUMERIC_MATCH: 'Übereinstimmung (numerisch) mit',
-  NUMERIC_RANGE: '..Kombi..',
-  NUMERIC_FULL_RANGE: '..Kombi..',
-  NUMERIC_LESS_THAN: 'Wert geringer als',
-  NUMERIC_MORE_THAN: 'Wert größer als',
-  NUMERIC_MAX: 'Wert ist maximal',
-  NUMERIC_MIN: 'Wert ist mindestens',
-  IS_EMPTY: 'Leerer Wert',
-  IS_NULL: 'Wert ist NULL',
-  IS_TRUE: 'Wert ist WAHR',
-  IS_FALSE: 'Wert ist FALSCH'
-};
-
-const CODE_LABEL_BY_TYPE = {
-  UNSET: '-',
-  FULL_CREDIT: 'richtig',
-  PARTIAL_CREDIT: 'teilweise richtig',
-  NO_CREDIT: 'falsch',
-  TO_CHECK: 'zu prüfen',
-  INTENDED_INCOMPLETE: 'absichtlich unvollständig',
-  RESIDUAL: 'falsch',
-  RESIDUAL_AUTO: 'falsch'
-};
+import { textsFor, ToTextTexts } from './to-text-texts.js';
 
 type RuleData = {
   method: string;
   parameters?: unknown[];
   fragment?: number;
 };
+
+// Looks up a key that comes from the coding scheme; inherited members such as 'constructor' are no key.
+const lookup = (table: object, key: string): string | undefined => (
+  Object.prototype.hasOwnProperty.call(table, key) ? (table as Record<string, string>)[key] : undefined
+);
 
 export abstract class ToTextFactory {
   private static getCodeType(code: CodeData): string {
@@ -80,13 +31,14 @@ export abstract class ToTextFactory {
 
   private static getCodeLabel(
     code: CodeData,
-    mode: CodingToTextMode
+    mode: CodingToTextMode,
+    texts: ToTextTexts
   ): string | undefined {
     const codeType = ToTextFactory.getCodeType(code);
     const codeLabel =
       codeType === 'UNSET' ?
         code.label :
-        (CODE_LABEL_BY_TYPE as Record<string, string>)[codeType];
+        lookup(texts.codeLabel, codeType);
     return mode === 'SIMPLE' && codeType !== 'UNSET' ?
       codeLabel?.toUpperCase() :
       codeLabel;
@@ -95,34 +47,37 @@ export abstract class ToTextFactory {
   private static buildRuleSetPrefix(
     ruleSetCount: number,
     ruleSetIndex: number,
-    mode: CodingToTextMode
+    mode: CodingToTextMode,
+    texts: ToTextTexts
   ): string {
     return ruleSetCount > 1 && mode === 'EXTENDED' ?
-      `Regelset ${ruleSetIndex + 1}: ` :
+      texts.ruleSetPrefix(ruleSetIndex + 1) :
       '';
   }
 
   private static buildEmptyRuleSetText(
     prefix: string,
     mode: CodingToTextMode,
+    texts: ToTextTexts,
     hasRules?: boolean
   ): string | null {
     if (mode !== 'EXTENDED') return null;
     if (hasRules) return null;
-    return `${prefix}Keine Regeln definiert.`;
+    return `${prefix}${texts.noRules}`;
   }
 
   private static buildSpecialCodeTypeText(
     codeType: string,
-    prefix: string
+    prefix: string,
+    texts: ToTextTexts
   ): string | null {
     switch (codeType) {
       case 'RESIDUAL':
       case 'RESIDUAL_AUTO':
-        return `${prefix}Alle anderen Antworten.`;
+        return `${prefix}${texts.allOtherResponses}`;
 
       case 'INTENDED_INCOMPLETE':
-        return `${prefix}Kodierung soll unvollständig sein.`;
+        return `${prefix}${texts.intendedIncomplete}`;
 
       default:
         return null;
@@ -133,25 +88,26 @@ export abstract class ToTextFactory {
     description: string,
     method: string,
     parameter: string,
-    mode: CodingToTextMode
+    mode: CodingToTextMode,
+    texts: ToTextTexts
   ): string {
     if (mode === 'SIMPLE') {
       if (method === 'MATCH') {
-        return description + parameter.replace(/[\r\n]/g, '\nODER\n');
+        return description + parameter.replace(/[\r\n]/g, `\n${texts.or}\n`);
       }
       // Note: MATCH_REGEX is ignored in 'SIMPLE'-mode.
       return description;
     }
 
     const formattedParameter = parameter.replace(/\n/g, "', '");
-    const ruleText =
-      (CODE_RULE_TEXT as Record<string, string>)[method] || 'Unbekannte Regel';
+    const ruleText = lookup(texts.codeRule, method) || texts.unknownRule;
     return `${description}${ruleText} '${formattedParameter}'`;
   }
 
   private static appendNumericSingleValueRuleText(
     description: string,
     method: string,
+    texts: ToTextTexts,
     parameters?: unknown[]
   ): string {
     if (parameters?.length === 1) {
@@ -161,19 +117,18 @@ export abstract class ToTextFactory {
       return (
         description +
         (compareValue === null ?
-          'VERGLEICHSWERT NICHT NUMERISCH' :
-          `${
-            (CODE_RULE_TEXT as Record<string, string>)[method]
-          } '${compareValue}'`)
+          texts.comparisonValueNotNumeric :
+          `${lookup(texts.codeRule, method)} '${compareValue}'`)
       );
     }
 
-    return `${description}FALSCHE PARAMETERZAHL`;
+    return `${description}${texts.wrongParameterCount}`;
   }
 
   private static appendNumericRangeRuleText(
     description: string,
     method: string,
+    texts: ToTextTexts,
     parameters?: unknown[]
   ): string {
     if (parameters?.length !== 2) return description;
@@ -181,23 +136,15 @@ export abstract class ToTextFactory {
     const [lowerLimit, upperLimit] = parameters.map(v => CodingFactory.getValueAsNumber(v as ResponseValueSingleType)
     );
     if (lowerLimit === null || upperLimit === null) {
-      return `${description}VERGLEICHSWERT NICHT NUMERISCH`;
+      return `${description}${texts.comparisonValueNotNumeric}`;
     }
     if (lowerLimit >= upperLimit) {
-      return `${description}VERGLEICHSWERTE UNGÜLTIG`;
+      return `${description}${texts.comparisonValuesInvalid}`;
     }
 
-    if (method === 'NUMERIC_RANGE') {
-      return (
-        `${description}${CODE_RULE_TEXT.NUMERIC_MORE_THAN} '${lowerLimit}' und ` +
-        `${CODE_RULE_TEXT.NUMERIC_MAX} '${upperLimit}'`
-      );
-    }
-
-    return (
-      `${description}${CODE_RULE_TEXT.NUMERIC_MIN} '${lowerLimit}' und ` +
-      `${CODE_RULE_TEXT.NUMERIC_MAX} '${upperLimit}'`
-    );
+    return description + (method === 'NUMERIC_RANGE' ?
+      texts.numericRange(lowerLimit, upperLimit) :
+      texts.numericFullRange(lowerLimit, upperLimit));
   }
 
   private static buildRuleIndexPrefix(
@@ -216,7 +163,8 @@ export abstract class ToTextFactory {
     rule: RuleData,
     ruleIndex: number,
     ruleCount: number,
-    mode: CodingToTextMode
+    mode: CodingToTextMode,
+    texts: ToTextTexts
   ): string {
     const hasMultipleRules = ruleCount > 1;
     let text =
@@ -231,10 +179,11 @@ export abstract class ToTextFactory {
             text,
             rule.method,
             rule.parameters[0],
-            mode
+            mode,
+            texts
           );
         } else {
-          text += 'FALSCHE PARAMETERZAHL/TYPFEHLER';
+          text += texts.wrongParameterCountOrType;
         }
         break;
 
@@ -246,6 +195,7 @@ export abstract class ToTextFactory {
         text = ToTextFactory.appendNumericSingleValueRuleText(
           text,
           rule.method,
+          texts,
           rule.parameters
         );
         break;
@@ -255,6 +205,7 @@ export abstract class ToTextFactory {
         text = ToTextFactory.appendNumericRangeRuleText(
           text,
           rule.method,
+          texts,
           rule.parameters
         );
         break;
@@ -263,13 +214,11 @@ export abstract class ToTextFactory {
       case 'IS_NULL':
       case 'IS_TRUE':
       case 'IS_FALSE':
-        text += `${(CODE_RULE_TEXT as Record<string, string>)[rule.method]}`;
+        text += `${lookup(texts.codeRule, rule.method)}`;
         break;
 
       default:
-        text += `${text.length > 0 ? '; ' : ''}Problem: unbekannte Regel '${
-          rule.method
-        }'`;
+        text += `${text.length > 0 ? '; ' : ''}${texts.unknownRuleProblem(rule.method)}`;
     }
 
     if (typeof rule.fragment === 'number' && rule.fragment >= 0) {
@@ -285,6 +234,7 @@ export abstract class ToTextFactory {
     ruleCount: number,
     ruleIndex: number,
     ruleOperatorAnd: boolean,
+    texts: ToTextTexts,
     nextRuleMethod?: string
   ): string {
     const hasMultipleRules = ruleCount > 1;
@@ -294,7 +244,7 @@ export abstract class ToTextFactory {
     const isDifferentMethod = nextRuleMethod !== 'MATCH_REGEX';
     if (!isDifferentMethod) return description;
 
-    const operator = ruleOperatorAnd ? 'UND' : 'ODER';
+    const operator = ruleOperatorAnd ? texts.and : texts.or;
     return `${description}\n\n${operator}\n\n`;
   }
 
@@ -302,11 +252,12 @@ export abstract class ToTextFactory {
     ruleCount: number,
     mode: CodingToTextMode,
     ruleOperatorAnd: boolean,
+    texts: ToTextTexts,
     valueArrayPos?: unknown
   ): string {
     const connectText =
       ruleCount > 1 && mode === 'EXTENDED' ?
-        `${ruleOperatorAnd ? 'UND' : 'ODER'}-Verknüpfung` :
+        `${ruleOperatorAnd ? texts.andLink : texts.orLink}` :
         '';
 
     const arrayPosMapping: Record<string, string> = {
@@ -319,7 +270,7 @@ export abstract class ToTextFactory {
       typeof valueArrayPos === 'number' && valueArrayPos >= 0 ?
         `A${valueArrayPos + 1}` :
         (typeof valueArrayPos === 'string' ?
-          arrayPosMapping[valueArrayPos] :
+          lookup(arrayPosMapping, valueArrayPos) :
           '') || '';
 
     if (!connectText && !arrayPosText) return '';
@@ -329,63 +280,55 @@ export abstract class ToTextFactory {
     }${arrayPosText})`;
   }
 
+  /**
+   * Describes where a variable's value comes from.
+   * @param language 'de' or 'en'; German for none or an unknown one.
+   */
   static sourceAsText(
     variableId: string,
     sourceType: SourceType,
     sources: string[],
-    parameters?: VariableSourceParameters
+    parameters?: VariableSourceParameters,
+    language?: string
   ): string {
+    const texts = textsFor(language);
+    // TAKE_EMPTY_AS_VALID acts on BASE only (normalize/response-status.ts), the other two on MANUAL as well.
+    const baseProcessingText = (withEmptyAsValid: boolean): string => {
+      const descriptions: string[] =
+        parameters?.processing
+          ?.filter(key => lookup(texts.baseProcessing, key) && (withEmptyAsValid || key !== 'TAKE_EMPTY_AS_VALID'))
+          .map(key => lookup(texts.baseProcessing, key) as string) || [];
+      return descriptions.length > 0 ? ` (${descriptions.join('; ')})` : '';
+    };
     let returnText;
     switch (sourceType) {
-      case 'BASE': {
-        const processingMessages: Record<string, string> = {
-          TAKE_DISPLAYED_AS_VALUE_CHANGED: 'stets als geändert gesehen',
-          TAKE_EMPTY_AS_VALID: 'leerer Wert ist gültig',
-          TAKE_NOT_REACHED_AS_VALUE_CHANGED: 'stets als geändert gesehen'
-        };
-
-        const parameterTextsBase: string[] =
-          parameters?.processing
-            ?.filter(key => processingMessages[key])
-            .map(key => processingMessages[key]) || [];
-
-        const parameterTextBase =
-          parameterTextsBase.length > 0 ?
-            ` (${parameterTextsBase.join('; ')})` :
-            '';
-
-        returnText = `Basisvariable '${variableId}'${parameterTextBase}`;
+      case 'BASE':
+        returnText = `${texts.baseVariable(variableId)}${baseProcessingText(true)}`;
         break;
-      }
+      case 'BASE_NO_VALUE':
+        returnText = texts.baseNoValue(variableId);
+        break;
+      case 'MANUAL':
+        returnText = `${texts.manual((sources ?? []).join(', '))}${baseProcessingText(false)}`;
+        break;
       case 'COPY_VALUE':
         returnText = sources?.length ?
-          `Kopie von Variable '${sources[0]}'` :
-          'Kopie, aber keine Quelle angegeben';
+          texts.copyOf(sources[0]) :
+          texts.copyWithoutSource;
         break;
-      case 'CONCAT_CODE': {
-        const isSorted = parameters?.processing?.includes('SORT') ?
-          ' (sortiert)' :
-          '';
-        const joinedSources = sources.join(', ');
-        returnText =
-          `Codes von Variablen '${joinedSources}' aneinandergehängt ` +
-          `mit Trennzeichen '${DeriveConcatDelimiter}'${isSorted}`;
+      case 'CONCAT_CODE':
+        returnText = texts.concatCodes(
+          sources.join(', '),
+          DeriveConcatDelimiter,
+          !!parameters?.processing?.includes('SORT')
+        );
         break;
-      }
       case 'SUM_CODE':
-        returnText = `Codes von Variablen '${sources.join(', ')}' summiert`;
+        returnText = texts.sumCodes(sources.join(', '));
         break;
       case 'UNIQUE_VALUES': {
-        const parameterProcessingMessages: Record<string, string> = {
-          REMOVE_ALL_SPACES: 'alle Leerzeichen werden entfernt',
-          REMOVE_DISPENSABLE_SPACES:
-            'alle Leerzeichen vorn und hinten sowie die doppelten werden entfernt',
-          TO_NUMBER: 'Umwandlung vorher in numerischen Wert',
-          TO_LOWER_CASE: 'Umwandlung vorher in Kleinbuchstaben'
-        };
-
         const parameterTextsUniqueValues = Object.entries(
-          parameterProcessingMessages
+          texts.uniqueValuesProcessing
         )
           .filter(([key]) => parameters?.processing?.includes(key as SourceProcessingType)
           )
@@ -396,81 +339,73 @@ export abstract class ToTextFactory {
             ` (${parameterTextsUniqueValues.join('; ')})` :
             '';
 
-        returnText = `Prüft, ob die Werte der Variablen '${sources.join(
-          ', '
-        )}' unique/einzigartig sind${parameterTextUniqueValues}`;
+        returnText = `${texts.uniqueValues(sources.join(', '))}${parameterTextUniqueValues}`;
         break;
       }
       case 'SOLVER': {
         const parameterTextSolver =
           parameters && parameters.solverExpression ?
             `"${parameters.solverExpression}"` :
-            'FEHLT';
-        returnText = `Werte von Variablen '${sources.join(
-          ', '
-        )}' werden über einen mathematischen Ausdruck verknüpft (Ausdruck: ${parameterTextSolver})`;
+            texts.solverExpressionMissing;
+        returnText = texts.solver(sources.join(', '), parameterTextSolver);
         break;
       }
       case 'SUM_SCORE':
-        returnText = `Scores von Variablen '${sources.join(', ')}' summiert`;
+        returnText = texts.sumScores(sources.join(', '));
         break;
       default:
-        returnText = 'Unbekannte Quelle';
+        // Every source type of the specification has its case above, so a new one does not compile without
+        // its text. At runtime this is left for invalid input, such as an empty source type.
+        sourceType satisfies never;
+        returnText = texts.unknownSource;
     }
     if (['SUM_SCORE', 'SUM_CODE', 'CONCAT_CODE'].includes(sourceType)) {
       const replacement = sourceType === 'CONCAT_CODE' ? 'x' : '0';
-      const partialDescriptions: string[] = [];
-      if (parameters?.processing?.includes('TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL')) {
-        partialDescriptions.push(`angezeigte Quellantworten als ${replacement}`);
-      }
-      if (parameters?.processing?.includes('TAKE_EMPTY_AS_ZERO_IF_PARTIAL')) {
-        partialDescriptions.push(`leere ungültige Quellantworten als ${replacement}`);
-      }
+      const partialDescriptions = Object.entries(texts.partialSources)
+        .filter(([option]) => parameters?.processing?.includes(option as SourceProcessingType))
+        .map(([, describe]) => describe(replacement));
       if (partialDescriptions.length > 0) {
-        returnText += ` (bei mindestens einer regulär kodierten Teilantwort: ${partialDescriptions.join('; ')})`;
+        returnText += texts.partialCredit(partialDescriptions.join('; '));
       }
     }
     return returnText;
   }
 
+  /**
+   * Describes how a response is processed before it is coded.
+   * @param language 'de' or 'en'; German for none or an unknown one.
+   */
   static processingAsText(
     processing: ProcessingParameterType[],
-    fragmenting?: string
+    fragmenting?: string,
+    language?: string
   ): string {
-    const processDescriptions: Record<string, string> = {
-      REPLAY_REQUIRED:
-        'Zur Kodierung muss die Antwort mit der Aufgabe angezeigt werden (Replay)',
-      IGNORE_CASE: 'Groß-/Kleinschreibung wird ignoriert',
-      IGNORE_ALL_SPACES: 'Entfernen aller Leerzeichen vor Kodierung',
-      IGNORE_DISPENSABLE_SPACES:
-        'Entfernen unnötiger Leerzeichen vor Kodierung',
-      SORT_ARRAY: 'Sortieren von Listenwerten vor Kodierung',
-      ATTACHMENT:
-        'Zur Kodierung ist eine separate Datei erforderlich (Bild, Audio)'
-    };
-
+    const texts = textsFor(language);
     let returnText = '';
     if (processing && processing.length > 0) {
       returnText = processing
-        .map(t => (processDescriptions[t] ?
-          processDescriptions[t] :
-          `?? unbekannter Wert für Prozessparameter '${t}'`)
-        )
+        .map(t => lookup(texts.processing, t) || texts.unknownProcessing(t))
         .join(', ');
     }
     if (fragmenting) {
       if (returnText.length > 0) returnText += '; ';
-      returnText += `Es wurde ein Ausdruck festgelegt, mit dem Teile der Antwort
-        vor der Kodierung extrahiert werden (Fragmentierung): '${fragmenting}'`;
+      returnText += texts.fragmenting(fragmenting);
     }
     return returnText;
   }
 
+  /**
+   * Describes a code with its rule sets.
+   * @param mode 'SIMPLE' for the codebook, 'EXTENDED' for a detailed listing.
+   * @param language 'de' or 'en'; German for none or an unknown one.
+   */
   static codeAsText(
     code: CodeData,
-    mode: CodingToTextMode = 'EXTENDED'
+    mode: CodingToTextMode = 'EXTENDED',
+    language?: string
   ): CodeAsText {
-    const label = ToTextFactory.getCodeLabel(code, mode);
+    const texts = textsFor(language);
+    const label = ToTextFactory.getCodeLabel(code, mode, texts);
     return <CodeAsText>{
       id: code.id === null ? 'null' : code.id.toString(10),
       score: code.score,
@@ -483,19 +418,22 @@ export abstract class ToTextFactory {
         let description = ToTextFactory.buildRuleSetPrefix(
           code.ruleSets?.length || 0,
           i,
-          mode
+          mode,
+          texts
         );
 
         const emptyRuleSetText = ToTextFactory.buildEmptyRuleSetText(
           description,
           mode,
+          texts,
           rules.length > 0
         );
         if (emptyRuleSetText) return emptyRuleSetText;
 
         const specialCodeTypeText = ToTextFactory.buildSpecialCodeTypeText(
           codeType,
-          description
+          description,
+          texts
         );
         if (specialCodeTypeText) return specialCodeTypeText;
 
@@ -505,7 +443,8 @@ export abstract class ToTextFactory {
             r,
             j,
             rules.length,
-            mode
+            mode,
+            texts
           );
 
           const nextRuleMethod = rules[j + 1]?.method;
@@ -515,6 +454,7 @@ export abstract class ToTextFactory {
             rules.length,
             j,
             Boolean(rs.ruleOperatorAnd),
+            texts,
             nextRuleMethod
           );
         });
@@ -523,6 +463,7 @@ export abstract class ToTextFactory {
           rules.length,
           mode,
           Boolean(rs.ruleOperatorAnd),
+          texts,
           rs.valueArrayPos
         );
 
@@ -531,7 +472,12 @@ export abstract class ToTextFactory {
     };
   }
 
-  static varInfoAsText(varInfo: VariableInfoInput): string[] {
+  /**
+   * Describes a variable: its data type and format, its possible values and where it is located.
+   * @param language 'de' or 'en'; German for none or an unknown one.
+   */
+  static varInfoAsText(varInfo: VariableInfoInput, language?: string): string[] {
+    const texts = textsFor(language);
     const returnText: string[] = [];
     const values = varInfo.values ?? [];
     const valuePositionLabels = varInfo.valuePositionLabels ?? [];
@@ -539,17 +485,17 @@ export abstract class ToTextFactory {
     // Helper function: Determine data type and format
     const buildTypeString = (): string => {
       const typeText =
-        VARINFO_TYPE_TEXT[normalizeVariableInfoType(varInfo.type)] ||
-        `unbekannt "${varInfo.type}"`;
+        lookup(texts.varInfoType, normalizeVariableInfoType(varInfo.type)) ||
+        texts.unknownValue(`${varInfo.type}`);
       const formatText = varInfo.format ?
-        `; Format: ${
-          VARINFO_FORMAT_TEXT[normalizeVariableInfoFormat(varInfo.format)] ||
-            `unbekannt "${varInfo.format}"`
+        `; ${texts.format}: ${
+          lookup(texts.varInfoFormat, normalizeVariableInfoFormat(varInfo.format)) ||
+            texts.unknownValue(`${varInfo.format}`)
         }` :
         '';
-      const multipleText = varInfo.multiple ? '; Liste/mehrfach' : '';
-      const nullableText = varInfo.nullable ? '; "null"-Wert möglich' : '';
-      return `Datentyp: ${typeText}${formatText}${multipleText}${nullableText}`;
+      const multipleText = varInfo.multiple ? `; ${texts.multiple}` : '';
+      const nullableText = varInfo.nullable ? `; ${texts.nullable}` : '';
+      return `${texts.dataType}: ${typeText}${formatText}${multipleText}${nullableText}`;
     };
 
     // Helper function to display possible values.
@@ -562,13 +508,13 @@ export abstract class ToTextFactory {
           } else if (typeof v.value === 'string') {
             valueString = v.value;
           } else {
-            valueString = v.value ? 'Ja/Wahr' : 'Nein/Falsch';
+            valueString = v.value ? texts.valueTrue : texts.valueFalse;
           }
           const labelText = v.label ? ` - ${v.label}` : '';
           return `"${valueString}${labelText}"`;
         })
         .join('; ');
-      return `Mögliche Werte: ${valuesText}`;
+      return texts.possibleValues(valuesText);
     };
 
     returnText.push(buildTypeString());
@@ -578,21 +524,15 @@ export abstract class ToTextFactory {
     }
 
     if (valuePositionLabels.length > 0) {
-      returnText.push(
-        `Bezeichnungen der Werte-Positionen in der Liste: ${valuePositionLabels.join(
-          '; '
-        )}`
-      );
+      returnText.push(texts.valuePositionLabels(valuePositionLabels.join('; ')));
     }
 
     if (varInfo.valuesComplete) {
-      returnText.push(
-        'Es sind keine anderen als die gelisteten Werte möglich (geschlossenes Format).'
-      );
+      returnText.push(texts.valuesComplete);
     }
 
     if (varInfo.page) {
-      returnText.push(`Variable ist auf Seite "${varInfo.page}" verortet`);
+      returnText.push(texts.page(varInfo.page));
     }
 
     return returnText;
