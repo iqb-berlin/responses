@@ -186,6 +186,8 @@ internal static class Derivation
             responseById.TryGetValue(sourceId, out var response) && response.Code is not null
                 ? CodeAsString(response.Code)
                 : "?").ToList();
+        // Older responses can carry the INVALID marker as a code on an intended incomplete answer.
+        if (values.Contains(ResponseStatus.Invalid)) return NewResponse(coding, ResponseStatus.Invalid, subform);
         if (HasSourceProcessing(coding, "SORT")) values.Sort(StringComparer.Ordinal);
         return NewResponse(coding, ResponseStatus.ValueChanged, subform, string.Join('_', values));
     }

@@ -97,6 +97,19 @@ public sealed class PartialCreditTests
     }
 
     [Theory]
+    [InlineData(ResponseStatus.Invalid, null, ResponseStatus.Invalid)]
+    [InlineData(ResponseStatus.IntendedIncomplete, "INTENDED_INCOMPLETE_x", ResponseStatus.ValueChanged)]
+    public void Concat_handles_legacy_text_codes_on_pre_coded_sources(string code, string? value, string status)
+    {
+        var first = new Response { Id = "a", Status = ResponseStatus.IntendedIncomplete, Value = "CC", Code = code };
+        var second = new Response { Id = "b", Status = ResponseStatus.Displayed };
+        var result = CodingSchemeFactory.DeriveValue([], Coding("CONCAT_CODE"), [first, second]);
+        Assert.Equal(status, result.Status);
+        Assert.Equal(value, result.Value);
+        Assert.Null(result.Score);
+    }
+
+    [Theory]
     [InlineData(ResponseStatus.Displayed, null, "TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL")]
     [InlineData(ResponseStatus.ValueChanged, "", "TAKE_EMPTY_AS_ZERO_IF_PARTIAL")]
     public void Concat_keeps_intended_codes_and_applies_the_combined_rules(string status, string? value, string option)

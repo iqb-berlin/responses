@@ -185,6 +185,15 @@ const handleConcatCode = ({
     return response && (response.code || response.code === 0) ? response.code.toString(10) : '?';
   };
   const codes = deriveSources.map(extractCode);
+  // Older responses can carry the INVALID marker as a code on an intended incomplete answer.
+  if (codes.includes(CODING_SCHEME_STATUS.INVALID)) {
+    return {
+      id: coding.id,
+      value: null,
+      status: CODING_SCHEME_STATUS.INVALID,
+      subform: subformSource
+    };
+  }
 
   if (coding.sourceParameters?.processing?.includes('SORT')) {
     codes.sort();

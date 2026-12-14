@@ -213,6 +213,47 @@ const base = (id: string): VariableCodingData => ({
 
 describe('partial credit through the complete coding pipeline', () => {
   test.each([
+    ['INVALID', null, 'INVALID'],
+    ['INTENDED_INCOMPLETE', 'INTENDED_INCOMPLETE_x', 'CODING_INCOMPLETE']
+  ])('handles the legacy text code %s on a pre-coded source', (code, value, status) => {
+    const first = {
+      id: 'a', status: 'INTENDED_INCOMPLETE', value: 'CC', code, score: 0
+    } as unknown as Response;
+    const derived = coding('CONCAT_CODE', [displayed]);
+    derived.codes = [{ id: 0, type: 'RESIDUAL', manualInstruction: 'Check both answers together' }];
+    const results = CodingSchemeFactory.code([
+      first, { id: 'b', status: 'DISPLAYED', value: null }
+    ], [base('a'), base('b'), derived]);
+    expect(results.find(r => r.id === 'derived')).toMatchObject({ value, status });
+  });
+
+  test.each([
+    ['DISPLAYED', null, displayed],
+    ['VALUE_CHANGED', '', empty]
+  ] as [Response['status'], Response['value'], SourceProcessingType][])(
+    'does not award points for an INVALID fallback beside %s', (status, value, option) => {
+      const first = base('a');
+      first.codes = [{ id: 'INVALID', type: 'INTENDED_INCOMPLETE', score: 2 }];
+      const derived = coding('CONCAT_CODE', [option]);
+      derived.codes = [
+        {
+          id: 1, type: 'FULL_CREDIT', score: 1, ruleSets: [{ rules: [{ method: 'MATCH', parameters: ['INVALID_x'] }] }]
+        },
+        { id: 0, type: 'RESIDUAL_AUTO', score: 0 }
+      ];
+      const results = CodingSchemeFactory.code([
+        { id: 'a', value: 'CC', status: 'VALUE_CHANGED' }, { id: 'b', value, status }
+      ], [first, base('b'), derived]);
+      expect(results.find(r => r.id === 'a')).toMatchObject({
+        value: 'CC', status: 'INVALID', code: 0, score: 0
+      });
+      const combined = results.find(r => r.id === 'derived');
+      expect(combined).toMatchObject({ value: null, status: 'INVALID' });
+      expect(combined?.score).toBeUndefined();
+    }
+  );
+
+  test.each([
     ['DISPLAYED', null, displayed],
     ['VALUE_CHANGED', '', empty]
   ] as [Response['status'], Response['value'], SourceProcessingType][])(
