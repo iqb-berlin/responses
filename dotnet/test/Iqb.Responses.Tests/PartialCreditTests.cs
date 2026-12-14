@@ -96,6 +96,62 @@ public sealed class PartialCreditTests
         }
     }
 
+    [Theory]
+    [InlineData(ResponseStatus.Displayed, null, "TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL")]
+    [InlineData(ResponseStatus.ValueChanged, "", "TAKE_EMPTY_AS_ZERO_IF_PARTIAL")]
+    public void Concat_keeps_intended_codes_and_applies_the_combined_rules(string status, string? value, string option)
+    {
+        var first = CodingFactory.CreateCodingVariable("a");
+        first.Codes = [new CodeData { Id = 0d, Type = "INTENDED_INCOMPLETE" }];
+        var second = CodingFactory.CreateCodingVariable("b");
+        var derived = Coding("CONCAT_CODE", [option]);
+        Assert.Contains("absichtlich unvollständig",
+            ToTextFactory.SourceAsText("derived", "CONCAT_CODE", ["a", "b"], derived.SourceParameters));
+        derived.Codes = [new CodeData { Type = "RESIDUAL", ManualInstruction = "Check both answers together" }];
+        var input = new Response { Id = "a", Status = ResponseStatus.ValueChanged, Value = "CC" };
+        var other = new Response { Id = "b", Status = status, Value = value };
+        List<Response> Evaluate() => CodingSchemeFactory.Code([input, other], [first, second, derived]);
+
+        var results = Evaluate();
+        var source = results.Single(r => r.Id == "a");
+        Assert.Equal(ResponseStatus.IntendedIncomplete, source.Status);
+        Assert.Equal(0d, source.Code);
+        Assert.Equal("CC", source.Value);
+        Assert.Equal(value is null ? ResponseStatus.Displayed : ResponseStatus.Invalid, results.Single(r => r.Id == "b").Status);
+        var combined = results.Single(r => r.Id == "derived");
+        Assert.Equal("0_x", combined.Value);
+        Assert.Equal(ResponseStatus.CodingIncomplete, combined.Status);
+
+        derived.Codes = [new CodeData { Id = 0d, Type = "INTENDED_INCOMPLETE" }];
+        Assert.Equal(ResponseStatus.IntendedIncomplete, Evaluate().Single(r => r.Id == "derived").Status);
+        first.Codes[0].Id = 11d;
+        derived.Codes = [new CodeData
+        {
+            Id = 1d, Type = "PARTIAL_CREDIT", Score = 1d,
+            RuleSets = [new RuleSet { Rules = [new CodingRule { Method = "MATCH", Parameters = ["11_x"] }] }]
+        }];
+        var automatic = Evaluate().Single(r => r.Id == "derived");
+        Assert.Equal("11_x", automatic.Value);
+        Assert.Equal(ResponseStatus.CodingComplete, automatic.Status);
+        Assert.Equal(1d, automatic.Score);
+    }
+
+    [Fact]
+    public void Intended_incomplete_requires_a_code_and_does_not_enable_sums()
+    {
+        var intended = new Response { Id = "a", Status = ResponseStatus.IntendedIncomplete, Value = "CC" };
+        var other = new Response { Id = "b", Status = ResponseStatus.Displayed };
+        string Status(VariableCodingData coding) => CodingSchemeFactory.DeriveValue([], coding, [intended, other]).Status;
+        Assert.Equal(ResponseStatus.Invalid, Status(Coding("CONCAT_CODE")));
+        intended.Code = 0d;
+        Assert.Equal(ResponseStatus.Invalid, Status(Coding("CONCAT_CODE", [])));
+        Assert.Equal(ResponseStatus.Invalid, Status(Coding("SUM_SCORE")));
+        Assert.Equal(ResponseStatus.Invalid, Status(Coding("SUM_CODE")));
+        other.Status = ResponseStatus.Invalid;
+        other.Value = "wrong";
+        Assert.Equal(ResponseStatus.Invalid, Status(Coding("CONCAT_CODE")));
+    }
+
     [Fact]
     public void Concat_placeholder_is_distinct_from_zero_and_participates_in_sorting()
     {

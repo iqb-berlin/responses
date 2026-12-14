@@ -85,15 +85,21 @@ const getPartialSourceIds = (coding: VariableCodingData, sources: Response[]): R
   const declaredSources = new Set(coding.deriveSources || []);
   const relevantSources = sources.filter(r => declaredSources.has(r.id));
 
-  // A pending answer permits only deferral, never a calculation without a coded answer.
-  if (!relevantSources.some(r => r.status === CODING_SCHEME_STATUS.CODING_COMPLETE ||
-    isPendingStatus(r.status as CodingSchemeStatus))) return new Set();
+  // Pending sources only allow deferral. An intended code can start a concatenation
+  // with displayed or empty inputs, but cannot enable sums or unreached replacements.
+  const hasCompletedOrPending = relevantSources.some(r => r.status === CODING_SCHEME_STATUS.CODING_COMPLETE ||
+    isPendingStatus(r.status));
+  const hasIntendedCode = coding.sourceType === 'CONCAT_CODE' && relevantSources.some(
+    r => r.status === CODING_SCHEME_STATUS.INTENDED_INCOMPLETE && r.code != null
+  );
+  if (!hasCompletedOrPending && !hasIntendedCode) return new Set();
 
   const processing = coding.sourceParameters?.processing || [];
   return new Set(relevantSources.filter(r => (
     r.status === CODING_SCHEME_STATUS.DISPLAYED && processing.includes('TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL')
   ) || (
-    r.status === CODING_SCHEME_STATUS.NOT_REACHED && processing.includes('TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL')
+    hasCompletedOrPending && r.status === CODING_SCHEME_STATUS.NOT_REACHED &&
+    processing.includes('TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL')
   ) || (
     r.status === CODING_SCHEME_STATUS.INVALID && isEmptyPartialValue(r.value) &&
     processing.includes('TAKE_EMPTY_AS_ZERO_IF_PARTIAL')

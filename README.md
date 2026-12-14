@@ -29,9 +29,16 @@ answer plus otherwise coded or allowed partial sources yields `DERIVE_PENDING`,
 including when no answer has completed coding yet. Existing error precedence
 still applies.
 
-Without a completed or pending answer, aggregation remains unchanged: all
-`DISPLAYED` stays `DISPLAYED`; all empty `INVALID`, or a mix of `DISPLAYED` and
-empty `INVALID`, stays `INVALID`. There is no automatic zero score or `x_x`.
+For `CONCAT_CODE`, an `INTENDED_INCOMPLETE` source with a code (including `0`)
+also enables the selected replacements for displayed and empty invalid sources.
+This exception does not apply to sums or to unreached sources. The combined
+variable's rules decide the outcome. For example, `0_x` can match an automatic
+rule, fall through to manual coding (`CODING_INCOMPLETE`), or receive
+`INTENDED_INCOMPLETE` if configured as its fallback.
+
+If all sources are `DISPLAYED`, the result stays `DISPLAYED`. Empty `INVALID`
+sources alone or mixed with `DISPLAYED` sources still yield `INVALID`.
+There is no automatic zero score or `x_x`.
 Only the contribution to this derivation changes. Source status, value, code
 and score, sibling derivations, base-variable normalization (including
 `TAKE_EMPTY_AS_VALID`) and SOLVER policies remain unchanged.

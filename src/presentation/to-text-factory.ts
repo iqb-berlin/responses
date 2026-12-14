@@ -361,9 +361,19 @@ export abstract class ToTextFactory {
     }
     if (['SUM_SCORE', 'SUM_CODE', 'CONCAT_CODE'].includes(sourceType)) {
       const replacement = sourceType === 'CONCAT_CODE' ? 'x' : '0';
-      const partialDescriptions = Object.entries(texts.partialSources)
-        .filter(([option]) => parameters?.processing?.includes(option as SourceProcessingType))
-        .map(([, describe]) => describe(replacement));
+      const partialDescriptions: string[] = [];
+      const concatDescriptions: string[] = [];
+      Object.entries(texts.partialSources).forEach(([option, describe]) => {
+        if (!parameters?.processing?.includes(option as SourceProcessingType)) return;
+        if (sourceType === 'CONCAT_CODE' && option !== 'TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL') {
+          concatDescriptions.push(describe(replacement));
+        } else {
+          partialDescriptions.push(describe(replacement));
+        }
+      });
+      if (concatDescriptions.length > 0) {
+        returnText += texts.partialConcat(concatDescriptions.join('; '));
+      }
       if (partialDescriptions.length > 0) {
         returnText += texts.partialCredit(partialDescriptions.join('; '));
       }

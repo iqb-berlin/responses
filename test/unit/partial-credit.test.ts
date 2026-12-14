@@ -103,9 +103,9 @@ describe.each(methods)('%s partial credit', method => {
       .toBe(expected);
   });
 
-  test('does not treat INTENDED_INCOMPLETE as a regularly coded answer', () => {
-    expect(deriveValue([], coding(method), [{ ...coded(), status: 'INTENDED_INCOMPLETE' }, partial()]).status)
-      .toBe('INVALID');
+  test('requires a regularly coded answer for unreached sources', () => {
+    const intended: Response = { ...coded(), status: 'INTENDED_INCOMPLETE' };
+    expect(deriveValue([], coding(method), [intended, partial('NOT_REACHED')]).status).toBe('INVALID');
   });
 
   test('preserves display-family aggregation', () => {
@@ -163,7 +163,26 @@ describe.each(methods)('%s partial credit', method => {
     expect(text).toContain(`nicht erreichte Quellantworten als ${replacement}`);
     const english = ToTextFactory.sourceAsText('derived', method, ['a', 'b'], derived.sourceParameters, 'en');
     expect(english).toContain(`unreached source responses as ${replacement}`);
+    expect(text.includes('absichtlich unvollständig')).toBe(method === 'CONCAT_CODE');
+    expect(english.includes('intentionally incomplete')).toBe(method === 'CONCAT_CODE');
   });
+});
+
+test.each(['SUM_SCORE', 'SUM_CODE'] as const)('keeps %s strict for intended incomplete sources', method => {
+  const intended: Response = { ...coded(), status: 'INTENDED_INCOMPLETE' };
+  expect(deriveValue([], coding(method), [intended, partial()]).status).toBe('INVALID');
+  expect(deriveValue([], coding(method), [intended, partial('INVALID', '')]).status).toBe('INVALID');
+});
+
+test('CONCAT_CODE requires a code and the matching option for intended incomplete sources', () => {
+  const intended: Response = { id: 'a', status: 'INTENDED_INCOMPLETE', value: 'CC' };
+  expect(deriveValue([], coding('CONCAT_CODE'), [intended, partial()]).status).toBe('INVALID');
+  const source = { ...intended, code: 11 };
+  expect(deriveValue([], coding('CONCAT_CODE', [empty]), [source, partial()]).status).toBe('INVALID');
+  expect(deriveValue([], coding('CONCAT_CODE', [displayed]), [source, partial('INVALID', '')]).status)
+    .toBe('INVALID');
+  expect(deriveValue([], coding('CONCAT_CODE'), [source, partial('INVALID', 'CC')]).status).toBe('INVALID');
+  expect(deriveValue([], coding('CONCAT_CODE', [displayed]), [source, partial()]).value).toBe('11_x');
 });
 
 test('CONCAT_CODE keeps x distinct from a real zero and sorts contributions', () => {
@@ -193,6 +212,41 @@ const base = (id: string): VariableCodingData => ({
 });
 
 describe('partial credit through the complete coding pipeline', () => {
+  test.each([
+    ['DISPLAYED', null, displayed],
+    ['VALUE_CHANGED', '', empty]
+  ] as [Response['status'], Response['value'], SourceProcessingType][])(
+    'lets the combined coding decide the outcome for intended incomplete plus %s', (status, value, option) => {
+      const bases = ['a', 'b'].map((id): VariableCodingData => ({
+        ...CodingFactory.createCodingVariable(id),
+        codes: [
+          { id: 11, type: 'FULL_CREDIT', ruleSets: [{ rules: [{ method: 'MATCH', parameters: ['C'] }] }] },
+          { id: 0, type: 'INTENDED_INCOMPLETE' }
+        ]
+      }));
+      const derived = coding('CONCAT_CODE', [option]);
+      derived.codes = [
+        {
+          id: 1, type: 'PARTIAL_CREDIT', score: 1, ruleSets: [{ rules: [{ method: 'MATCH', parameters: ['11_x'] }] }]
+        },
+        { id: 0, type: 'RESIDUAL', manualInstruction: 'Check both answers together' }
+      ];
+      const evaluate = (input: string) => CodingSchemeFactory.code([
+        { id: 'a', value: input, status: 'VALUE_CHANGED' }, { id: 'b', value, status }
+      ], [...bases, derived]);
+      const result = evaluate('CC');
+      expect(result.find(r => r.id === 'a')).toMatchObject({ value: 'CC', status: 'INTENDED_INCOMPLETE', code: 0 });
+      expect(result.find(r => r.id === 'b'))
+        .toMatchObject({ value, status: option === empty ? 'INVALID' : 'DISPLAYED' });
+      expect(result.find(r => r.id === 'derived')).toMatchObject({ value: '0_x', status: 'CODING_INCOMPLETE' });
+      expect(evaluate('C').find(r => r.id === 'derived'))
+        .toMatchObject({ value: '11_x', status: 'CODING_COMPLETE', score: 1 });
+      derived.codes[1] = { id: 0, type: 'INTENDED_INCOMPLETE' };
+      expect(evaluate('CC').find(r => r.id === 'derived'))
+        .toMatchObject({ value: '0_x', status: 'INTENDED_INCOMPLETE', code: 0 });
+    }
+  );
+
   test.each(methods)('scores three of four answers with %s and preserves sources', method => {
     const bases = ['a', 'b', 'c', 'd'].map(base);
     const derived: VariableCodingData = {

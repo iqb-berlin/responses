@@ -127,10 +127,17 @@ public static class ToTextFactory
             descriptions.Add($"angezeigte Quellantworten als {replacement}");
         if (parameters?.Processing?.Contains("TAKE_EMPTY_AS_ZERO_IF_PARTIAL") == true)
             descriptions.Add($"leere ungültige Quellantworten als {replacement}");
+        var text = string.Empty;
+        if (sourceType == "CONCAT_CODE" && descriptions.Count > 0)
+        {
+            text = $" (bei mindestens einer regulär oder absichtlich unvollständig kodierten Teilantwort mit Code: {string.Join("; ", descriptions)})";
+            descriptions.Clear();
+        }
         if (parameters?.Processing?.Contains("TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL") == true)
             descriptions.Add($"nicht erreichte Quellantworten als {replacement}");
-        return descriptions.Count == 0 ? string.Empty :
-            $" (bei mindestens einer regulär kodierten Teilantwort: {string.Join("; ", descriptions)})";
+        if (descriptions.Count > 0)
+            text += $" (bei mindestens einer regulär kodierten Teilantwort: {string.Join("; ", descriptions)})";
+        return text;
     }
 
     /// <summary>Describes response-processing parameters.</summary>
