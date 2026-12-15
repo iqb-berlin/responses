@@ -401,6 +401,9 @@ the package does not publish it to npm.
 ## Versionsänderungen npm-package `@iqb/responses`
 
 ### 5.6.0
+- Bei explizitem `ANY` oder `ANY_OPEN` werden die Regeln je Listenelement mit UND oder ODER verknüpft. Bei `ANY` müssen alle Elemente passen, bei `ANY_OPEN` genügt ein Treffer. Ohne `valueArrayPos` bleibt die bisherige Auswertung erhalten.
+- Bei `CONCAT_CODE` kann eine Quelle mit `INTENDED_INCOMPLETE` und einem Code (auch `0`) die aktivierten Ersetzungen für angezeigte und leere ungültige Antworten auslösen. Über das Ergebnis für z. B. `0_x` entscheiden die Regeln der abgeleiteten Variable. Für Summen und nicht erreichte Quellen gilt diese Ausnahme nicht.
+- Im .NET-Port liefert ein Regeltreffer mit der Code-ID `INTENDED_INCOMPLETE` wie in JavaScript null Punkte. Ein Restfall vom Typ `INTENDED_INCOMPLETE` behält seinen konfigurierten Code und Punktwert.
 - Mit `TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL` kann eine nicht erreichte Quelle bei begonnener Bearbeitung `0` zu einer Summe oder `x` zu einer Verkettung beitragen. Die Option wird an der abgeleiteten Variable aktiviert und benötigt `@iqbspecs/coding-scheme` ab 3.6.0.
 - `ToTextFactory.codeAsText`, `sourceAsText`, `processingAsText`, `varInfoAsText` und `CodingSchemeTextFactory.asText` nehmen als letzten, optionalen Parameter eine Sprache an. Mit `'en'` sind die Texte englisch, ohne Angabe oder bei einer unbekannten Sprache deutsch wie bisher. Werte, Bezeichnungen und Ausdrücke aus Kodierschema und VariableInfo bleiben, wie sie sind, ebenso die Trennzeichen zwischen Regeln (`; (R2) `), Fragmenten und Listenpositionen.
 - Texte für Werte der Spezifikationen, die bisher als „unbekannt“ erschienen: Quelltyp `BASE_NO_VALUE` („Basisvariable '…' ohne Wert“), Quelltyp `MANUAL` („Manuelle Kodierung von Variablen '…'“), Verarbeitung `CODER_TRAINING_REQUIRED` („Erhöhter Schulungsaufwand für die Kodierung“) und VariableInfo-Typ `CODED` („Kodierter Wert“).
