@@ -114,7 +114,7 @@ public static class CodingFactory
         {
             response.Status = ResponseStatus.IntendedIncomplete;
             response.Code = isResidual ? code.Id : 0d;
-            response.Score = code.Score ?? 0;
+            response.Score = isResidual ? code.Score ?? 0d : 0d;
             return;
         }
         response.Status = ResponseStatus.CodingComplete;
