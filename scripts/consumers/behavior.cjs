@@ -45,9 +45,8 @@ module.exports = responses => {
     const info = Object.freeze({ id: 'minimal', type });
     const text = ToTextFactory.varInfoAsText(info);
     check(text.length === 1, `minimal VariableInfo: ${type}`);
-    // CODED keeps its previous fallback text; this migration does not change its presentation.
-    check(type === 'CODED' ? text[0] === 'Datentyp: unbekannt "CODED"' : !text[0].includes('unbekannt'),
-      `minimal VariableInfo text: ${type}`);
+    // Since 5.6.0 CODED has its own text as well.
+    check(!text[0].includes('unbekannt'), `minimal VariableInfo text: ${type}`);
   }
   const legacy = Object.freeze({ id: ' old ', type: 'string', format: 'ggb-file', multiple: false,
     nullable: false, values: [], valuePositionLabels: [], page: 'P1', visualAnchor: 'widget' });

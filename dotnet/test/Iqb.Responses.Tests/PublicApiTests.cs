@@ -163,6 +163,8 @@ public sealed class PublicApiTests
         var coding = CodingFactory.CreateCodingVariable("value");
         coding.SourceParameters!.Processing = ["TAKE_EMPTY_AS_VALID"];
         Assert.Contains("leerer Wert", ToTextFactory.SourceAsText("value", "BASE", [], coding.SourceParameters));
+        Assert.Equal("Manuelle Kodierung von Variablen 'a'",
+            ToTextFactory.SourceAsText("value", "MANUAL", ["a"], coding.SourceParameters));
         Assert.Contains("unbekannter Wert", ToTextFactory.ProcessingAsText(["UNKNOWN"]));
         Assert.Equal("Unbekannte Quelle", ToTextFactory.SourceAsText("x", "UNKNOWN", []));
         Assert.Empty(CodingSchemeTextRenderer.AsText([]));

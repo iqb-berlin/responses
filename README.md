@@ -8,7 +8,7 @@ This package contains of type definitions for processing assessment data. Additi
 
 ## Partial credit with empty sources (5.4)
 
-For `SUM_SCORE`, `SUM_CODE` and `CONCAT_CODE`, set either or both of these
+For `SUM_SCORE`, `SUM_CODE` and `CONCAT_CODE`, select any of these
 options on the **derived** variable in `sourceParameters.processing`:
 
 - `TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL`: use a neutral contribution for sources
@@ -16,8 +16,11 @@ options on the **derived** variable in `sourceParameters.processing`:
 - `TAKE_EMPTY_AS_ZERO_IF_PARTIAL`: use a neutral contribution for `INVALID`
   sources whose value is exactly `null`, `""` or `[]`. `false`, `0` and nonempty
   invalid answers are not empty.
+- `TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL` (5.6) uses a neutral contribution for
+  `NOT_REACHED` sources. An entirely unreached task stays `NOT_REACHED`, and
+  a mix of displayed and unreached sources stays `PARTLY_DISPLAYED`.
 
-Both options are disabled by default. With at least one `CODING_COMPLETE`
+Each option is independently disabled by default. With at least one `CODING_COMPLETE`
 source, enabled partials contribute score/code `0` to sums or placeholder `x`
 to concatenation. `0_x` therefore remains distinct from `0_0`. A derived text
 value containing `x` can be coded with ordinary text rules and numeric code IDs.
@@ -33,14 +36,14 @@ Only the contribution to this derivation changes. Source status, value, code
 and score, sibling derivations, base-variable normalization (including
 `TAKE_EMPTY_AS_VALID`) and SOLVER policies remain unchanged.
 
-The options require `@iqbspecs/coding-scheme` 3.5.0 or later. The native .NET
+The not-reached option requires `@iqbspecs/coding-scheme` 3.6.0 or later. The native .NET
 engine implements the same replacements and source descriptions.
 
 Before publishing the new specification, package-consumer verification can use
 its locally built tarball:
 
 ```bash
-IQB_CODING_SCHEME_TARBALL=/absolute/path/to/iqbspecs-coding-scheme-3.5.0.tgz npm run test:package
+IQB_CODING_SCHEME_TARBALL=/absolute/path/to/iqbspecs-coding-scheme-3.6.0.tgz npm run test:package
 ```
 
 The release lockfile contains the integrity of the prepared specification
@@ -53,12 +56,17 @@ release before a registry-based `npm ci`.
 npm i @iqb/responses
 ```
 
-### .NET 10
+### .NET
+
+Build with the .NET 11 SDK and install the .NET 10 runtime to run the tests and package smoke check.
 
 The repository also contains the preview of the native .NET package
 `Iqb.Responses`. It uses the same camel-case JSON contracts and does not require
-Node.js at runtime. Its supported feature set is narrower than the stable
-JavaScript package; the preview does not establish full behavioral parity.
+Node.js at runtime. The package targets .NET 10 and .NET Standard 2.0, so it
+also runs on .NET Framework 4.6.2 or later (tested with 4.8); on .NET Standard
+2.0 it depends on `System.Text.Json`. Its supported feature set is narrower
+than the stable JavaScript package; the preview does not establish full
+behavioral parity.
 
 ```bash
 dotnet add package Iqb.Responses --version 5.2.2-preview.1
@@ -310,6 +318,24 @@ const varInfo: VariableInfo = /* ... */ {} as VariableInfo;
 const lines = ToTextFactory.varInfoAsText(varInfo);
 ```
 
+The texts are German unless a language is given as the last argument (since 5.6.0): `'en'` gives English,
+no or an unknown language gives German.
+
+```ts
+import type { CodeData, VariableCodingData } from '@iqbspecs/coding-scheme';
+import { CodingSchemeTextFactory, ToTextFactory } from '@iqb/responses';
+
+const code: CodeData = /* ... */ {} as CodeData;
+const variableCodings: VariableCodingData[] = [];
+const englishLines = ToTextFactory.varInfoAsText(varInfo, 'en');
+const codeText = ToTextFactory.codeAsText(code, 'SIMPLE', 'en');
+const schemeText = CodingSchemeTextFactory.asText(variableCodings, 'EXTENDED', 'en');
+```
+
+Only the texts this package writes change with the language. Values, labels and expressions from the coding
+scheme or the VariableInfo stay as they are, and so do the markers between rules (`; (R2) `), of fragments
+(` - F1`) and of array positions (`A1`, `A S`). The .NET port writes German only.
+
 ## Status values
 
 Status strings used by this package include (among others) `VALUE_CHANGED`, `CODING_COMPLETE`, `CODING_INCOMPLETE`, `CODING_ERROR`, `DERIVE_ERROR`, `INVALID`, `NO_CODING`, `UNSET`, ...
@@ -336,17 +362,14 @@ remain available for comparisons; ingestion does not rewrite stored data.
 
 ## JavaScript module formats
 
-Development uses Node 22.18+ or 24.11+ (`.nvmrc` selects 24), TypeScript 5.9.3
-and Node 26 declarations. Babel Core/preset 8 run in the private `tooling/babel`
-workspace so Jest can retain its Babel 7 helpers. `npm ci` installs both and
-`npm run test:toolchain` exercises the Babel 8 TypeScript transform.
-The IQB lint policy is adapted to typescript-eslint 8 and ESLint Stylistic;
-the explicit peer overrides are paired with `scripts/eslint-typescript.cjs`.
+Development uses Node 22.18+ or 24.11+ and TypeScript 7.0.2. The default in
+`.nvmrc` is Node 26 LTS. TypeScript compiles both package formats and type-checks the source and tests. Jest uses SWC to run
+the TypeScript tests. ESLint uses the project’s rules and an isolated TypeScript
+6 installation for the parser. The private Babel workspace verifies the Babel 8
+TypeScript preset with `npm run test:toolchain`.
 
-These are development requirements. The packed npm manifest excludes the
-development dependencies, workspaces and development Node engine. CI also
-tests the packed JavaScript on Node 18/20, and its declarations with both
-TypeScript 5.4.5 and 5.9.3.
+CI checks the packed JavaScript on Node 18/20 and its declarations with
+TypeScript 5.4.5, 5.9.3 and 7.0.2. Development tools stay out of the package.
 
 The package provides native ESM for `import` and the existing CommonJS files for
 `require`. The package root and existing file subpaths such as
@@ -369,6 +392,22 @@ compilers in all four resolution modes, including assignments to the previous pu
 the package does not publish it to npm.
 
 ## Versionsänderungen npm-package `@iqb/responses`
+
+### 5.6.0
+- Mit `TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL` kann eine nicht erreichte Quelle bei begonnener Bearbeitung `0` zu einer Summe oder `x` zu einer Verkettung beitragen. Die Option wird an der abgeleiteten Variable aktiviert und benötigt `@iqbspecs/coding-scheme` ab 3.6.0.
+- `ToTextFactory.codeAsText`, `sourceAsText`, `processingAsText`, `varInfoAsText` und `CodingSchemeTextFactory.asText` nehmen als letzten, optionalen Parameter eine Sprache an. Mit `'en'` sind die Texte englisch, ohne Angabe oder bei einer unbekannten Sprache deutsch wie bisher. Werte, Bezeichnungen und Ausdrücke aus Kodierschema und VariableInfo bleiben, wie sie sind, ebenso die Trennzeichen zwischen Regeln (`; (R2) `), Fragmenten und Listenpositionen.
+- Texte für Werte der Spezifikationen, die bisher als „unbekannt“ erschienen: Quelltyp `BASE_NO_VALUE` („Basisvariable '…' ohne Wert“), Quelltyp `MANUAL` („Manuelle Kodierung von Variablen '…'“), Verarbeitung `CODER_TRAINING_REQUIRED` („Erhöhter Schulungsaufwand für die Kodierung“) und VariableInfo-Typ `CODED` („Kodierter Wert“).
+- `TAKE_DISPLAYED_AS_VALUE_CHANGED` und `TAKE_NOT_REACHED_AS_VALUE_CHANGED` haben eigene Texte: „angezeigt gilt als geändert“ und „nicht erreicht gilt als geändert“. Bisher hießen beide „stets als geändert gesehen“.
+- Ein Prozessparameter oder eine Listenposition wie `constructor` erscheint als unbekannt. Bisher stand dort der Quelltext einer Funktion.
+- .NET-Port: dieselben deutschen Texte, weiter nur deutsch. Ein Code mit leerem Typ zeigt wie in TypeScript sein Label. System.Text.Json 10.0.16 statt 10.0.0 wegen der Sicherheitswarnung GHSA-jhxf-6qff-p2jg.
+
+### 5.5.0
+- Natives ESM zusätzlich zu CommonJS. `import` und `require` wählen das passende Format; die bisherigen Einstiege bleiben.
+- VariableInfo 1.x und 2.1 werden gemeinsam unterstützt; Laufzeitabhängigkeit ist `@iqbspecs/variable-info` ab 2.1.0. `validate`, `varInfoAsText` und `VariableList` nehmen auch minimale 2.1-Daten an. Die Typen `LegacyVariableInfo`, `VariableInfoV2` und `VariableInfoInput` beschreiben die Eingaben.
+- Der Datentyptext lautet „Zahl (Fließkomma)“.
+
+### 5.4.0
+- Zwei Optionen für `SUM_SCORE`, `SUM_CODE` und `CONCAT_CODE`, standardmäßig aus: `TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL` und `TAKE_EMPTY_AS_ZERO_IF_PARTIAL`. Ist mindestens eine Quelle regulär kodiert, tragen angezeigte bzw. leere ungültige Quellantworten `0` zur Summe bzw. `x` zur Verkettung bei. Benötigt `@iqbspecs/coding-scheme` ab 3.5.0.
 
 ### 5.3.1
 - `normalizeVariableInfoFormat` versteht die Formate der Chemie-Widgets auch in 1.x-Schreibweise: `chem-element-symbols` und `chem-molecule`. Das Studio schreibt sie so in die Unit-XML, weil die Unit-XSD nur kleingeschriebene Formate zulässt. `varInfoAsText` benennt sie damit wie `CHEM_ELEMENT_SYMBOLS` und `CHEM_MOLECULE`; bisher hätte es `unbekannt "…"` angezeigt.

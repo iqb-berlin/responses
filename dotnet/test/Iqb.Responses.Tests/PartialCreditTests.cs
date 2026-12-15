@@ -65,6 +65,37 @@ public sealed class PartialCreditTests
             CodingSchemeFactory.DeriveValue([], Coding(method), [completed, partial]).Status);
     }
 
+    [Theory]
+    [InlineData("SUM_SCORE")]
+    [InlineData("SUM_CODE")]
+    [InlineData("CONCAT_CODE")]
+    public void Unreached_sources_have_an_independent_local_replacement(string method)
+    {
+        var coding = Coding(method, ["TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL"]);
+        var first = new Response { Id = "a", Status = ResponseStatus.CodingComplete, Code = 0d, Score = 0d };
+        var unreached = new Response { Id = "b", Status = ResponseStatus.NotReached };
+        var result = CodingSchemeFactory.DeriveValue([], coding, [first, unreached]);
+        Assert.Equal(ResponseStatus.ValueChanged, result.Status);
+        Assert.Equal(method == "CONCAT_CODE" ? (object)"0_x" : 0d, result.Value);
+        Assert.Equal(ResponseStatus.NotReached, unreached.Status);
+        Assert.Equal(ResponseStatus.Invalid, CodingSchemeFactory.DeriveValue([], Coding(method), [first, unreached]).Status);
+        Assert.Contains("nicht erreichte Quellantworten als " + (method == "CONCAT_CODE" ? "x" : "0"),
+            ToTextFactory.SourceAsText("derived", method, ["a", "b"], coding.SourceParameters));
+
+        foreach (var (sourceStatus, expectedStatus) in new[]
+        {
+            (ResponseStatus.NotReached, ResponseStatus.NotReached),
+            (ResponseStatus.Displayed, ResponseStatus.PartlyDisplayed),
+            (ResponseStatus.CodingIncomplete, ResponseStatus.DerivePending),
+            (ResponseStatus.Invalid, ResponseStatus.Invalid),
+            (ResponseStatus.IntendedIncomplete, ResponseStatus.Invalid)
+        })
+        {
+            first.Status = sourceStatus;
+            Assert.Equal(expectedStatus, CodingSchemeFactory.DeriveValue([], coding, [first, unreached]).Status);
+        }
+    }
+
     [Fact]
     public void Concat_placeholder_is_distinct_from_zero_and_participates_in_sorting()
     {

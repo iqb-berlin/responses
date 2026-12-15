@@ -14,7 +14,7 @@ internal static partial class ValueTransforms
         if (value == 0d) return "0";
 
         var sign = value < 0 ? "-" : string.Empty;
-        var raw = Math.Abs(value).ToString("R", CultureInfo.InvariantCulture);
+        var raw = ToShortestRoundTripString(Math.Abs(value));
         var exponentMarker = raw.IndexOfAny(['e', 'E']);
         var mantissa = exponentMarker < 0 ? raw : raw[..exponentMarker];
         var exponent = exponentMarker < 0
@@ -48,6 +48,34 @@ internal static partial class ValueTransforms
                scientificExponent.ToString(CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    /// Returns the shortest decimal (as integer digits and exponent, e.g. <c>"333E-3"</c>) that parses back to
+    /// exactly the finite <paramref name="value"/>; among equally short ones the closest, as ECMAScript's
+    /// Number::toString requires. The runtime's "R" and "E" formats do not guarantee this on any target.
+    /// </summary>
+    internal static string ToShortestRoundTripString(double value)
+    {
+        if (value == 0d) return "0E0";
+
+        // A sign, the digits, "E" and an exponent from -340 through 308.
+        Span<char> text = stackalloc char[DoubleConversion.MaxShortestDigits + 6];
+        var length = 0;
+        if (value < 0) text[length++] = '-';
+        var digitCount = DoubleConversion.ShortestDigits(Math.Abs(value), text.Slice(length), out var pointPosition);
+        length += digitCount;
+        text[length++] = 'E';
+        var exponent = pointPosition - digitCount;
+        if (exponent < 0)
+        {
+            text[length++] = '-';
+            exponent = -exponent;
+        }
+        if (exponent >= 100) text[length++] = (char)('0' + exponent / 100);
+        if (exponent >= 10) text[length++] = (char)('0' + exponent / 10 % 10);
+        text[length++] = (char)('0' + exponent % 10);
+        return text.Slice(0, length).ToString();
+    }
+
     public static double? GetValueAsNumber(object? value)
     {
         switch (value)
@@ -72,7 +100,7 @@ internal static partial class ValueTransforms
                 {
                     return null;
                 }
-                return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+                return DoubleConversion.TryParseNumber(normalized, out var parsed)
                     ? parsed
                     : null;
             default:
@@ -87,7 +115,7 @@ internal static partial class ValueTransforms
             return null;
         }
         var match = ParseFloatRegex().Match(EcmaScript.TrimStart(text));
-        return match.Success && double.TryParse(match.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+        return match.Success && DoubleConversion.TryParseNumber(match.Value, out var value)
             ? value
             : null;
     }
