@@ -62,9 +62,10 @@ export interface ToTextTexts {
   solverExpressionMissing: string;
   sumScores: (sources: string) => string;
   unknownSource: string;
-  // In this order after the source text, behind partialCredit.
+  // Group the enabled replacements by the conditions for applying them.
   partialSources: Readonly<Record<PartialSourceKey, (replacement: string) => string>>;
   partialCredit: (descriptions: string) => string;
+  partialConcat: (descriptions: string) => string;
   processing: Readonly<Record<ProcessingKey, string>>;
   unknownProcessing: (value: string) => string;
   fragmenting: (expression: string) => string;
@@ -183,6 +184,8 @@ const DE: ToTextTexts = {
     TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL: replacement => `nicht erreichte Quellantworten als ${replacement}`
   },
   partialCredit: descriptions => ` (bei mindestens einer regulär kodierten Teilantwort: ${descriptions})`,
+  partialConcat: descriptions => ' (bei mindestens einer regulär oder absichtlich unvollständig ' +
+    `kodierten Teilantwort mit Code: ${descriptions})`,
   processing: {
     REPLAY_REQUIRED: 'Zur Kodierung muss die Antwort mit der Aufgabe angezeigt werden (Replay)',
     IGNORE_CASE: 'Groß-/Kleinschreibung wird ignoriert',
@@ -307,6 +310,8 @@ const EN: ToTextTexts = {
     TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL: replacement => `unreached source responses as ${replacement}`
   },
   partialCredit: descriptions => ` (if at least one partial response is coded regularly: ${descriptions})`,
+  partialConcat: descriptions => ' (if at least one response has a regular or intentionally incomplete code: ' +
+    `${descriptions})`,
   processing: {
     REPLAY_REQUIRED: 'For coding, the response must be shown with the unit (replay)',
     IGNORE_CASE: 'Upper/lower case is ignored',

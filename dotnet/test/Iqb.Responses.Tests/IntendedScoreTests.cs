@@ -28,6 +28,26 @@ public sealed class IntendedScoreTests
     }
 
     [Fact]
+    public void Matched_partial_concatenation_with_status_identifier_has_zero_score()
+    {
+        var combined = new VariableCodingData
+        {
+            Id = "d", SourceType = "CONCAT_CODE", DeriveSources = ["a", "b"],
+            SourceParameters = new VariableSourceParameters { Processing = ["TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL"] },
+            Codes = [new CodeData { Id = ResponseStatus.IntendedIncomplete, Type = "FULL_CREDIT", Score = 1d,
+                RuleSets = [new RuleSet { Rules = [new CodingRule { Method = "MATCH", Parameters = ["0_x"] }] }] }]
+        };
+        var answer = CodingSchemeFactory.DeriveValue([], combined,
+            [new Response { Id = "a", Status = ResponseStatus.IntendedIncomplete, Code = 0d, Value = "CC" },
+             new Response { Id = "b", Status = ResponseStatus.Displayed }]);
+        Assert.Equal("0_x", answer.Value);
+        var result = CodingFactory.Code(answer, combined);
+        Assert.Equal(ResponseStatus.IntendedIncomplete, result.Status);
+        Assert.Equal(0d, result.Code);
+        Assert.Equal(0d, result.Score);
+    }
+
+    [Fact]
     public void Intended_residual_keeps_its_configured_code_and_score()
     {
         var coding = CodingFactory.CreateCodingVariable("a");

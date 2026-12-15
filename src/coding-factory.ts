@@ -172,16 +172,14 @@ export abstract class CodingFactory {
     // If no matches were found, handle "else" cases
     if (!changed) {
       if (hasElse) {
-        if (elseType === CODING_SCHEME_STATUS.INTENDED_INCOMPLETE) {
-          newResponse.status = CODING_SCHEME_STATUS.INTENDED_INCOMPLETE;
-          newResponse.code = elseCode;
-          newResponse.score = elseScore;
-        } else if (String(elseCode) === CODING_SCHEME_STATUS.INVALID) {
+        if (String(elseCode) === CODING_SCHEME_STATUS.INVALID) {
           newResponse.status = CODING_SCHEME_STATUS.INVALID;
           newResponse.code = 0;
           newResponse.score = 0;
         } else {
-          newResponse.status = CODING_SCHEME_STATUS.CODING_COMPLETE;
+          newResponse.status = elseType === CODING_SCHEME_STATUS.INTENDED_INCOMPLETE ?
+            CODING_SCHEME_STATUS.INTENDED_INCOMPLETE :
+            CODING_SCHEME_STATUS.CODING_COMPLETE;
           newResponse.code = elseCode;
           newResponse.score = elseScore;
         }

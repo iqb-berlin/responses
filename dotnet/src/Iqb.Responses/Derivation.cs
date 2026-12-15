@@ -90,15 +90,19 @@ internal static class Derivation
 
     private static HashSet<string> GetPartialSourceIds(VariableCodingData coding, IReadOnlyList<Response> sources)
     {
+        if (coding.SourceType is not ("CONCAT_CODE" or "SUM_CODE" or "SUM_SCORE")) return [];
         var declaredSources = (coding.DeriveSources ?? []).ToHashSet();
         sources = sources.Where(response => declaredSources.Contains(response.Id)).ToList();
-        if (coding.SourceType is not ("CONCAT_CODE" or "SUM_CODE" or "SUM_SCORE") ||
-            !sources.Any(response => response.Status is ResponseStatus.CodingComplete or
-                ResponseStatus.CodingIncomplete or ResponseStatus.DerivePending)) return [];
+        var hasCompletedOrPending = sources.Any(response => response.Status is ResponseStatus.CodingComplete or
+            ResponseStatus.CodingIncomplete or ResponseStatus.DerivePending);
+        var hasIntendedCode = coding.SourceType == "CONCAT_CODE" && sources.Any(response =>
+            response.Status == ResponseStatus.IntendedIncomplete && response.Code is not null);
+        if (!hasCompletedOrPending && !hasIntendedCode) return [];
 
         return sources.Where(response =>
             response.Status == ResponseStatus.Displayed && HasSourceProcessing(coding, "TAKE_DISPLAYED_AS_ZERO_IF_PARTIAL") ||
-            response.Status == ResponseStatus.NotReached && HasSourceProcessing(coding, "TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL") ||
+            hasCompletedOrPending && response.Status == ResponseStatus.NotReached &&
+                HasSourceProcessing(coding, "TAKE_NOT_REACHED_AS_ZERO_IF_PARTIAL") ||
             response.Status == ResponseStatus.Invalid && (response.Value is null || ValueTransforms.IsEmptyValue(response.Value)) &&
                 HasSourceProcessing(coding, "TAKE_EMPTY_AS_ZERO_IF_PARTIAL"))
             .Select(response => response.Id).ToHashSet();
@@ -182,6 +186,8 @@ internal static class Derivation
             responseById.TryGetValue(sourceId, out var response) && response.Code is not null
                 ? CodeAsString(response.Code)
                 : "?").ToList();
+        // Older responses can carry the INVALID marker as a code on an intended incomplete answer.
+        if (values.Contains(ResponseStatus.Invalid)) return NewResponse(coding, ResponseStatus.Invalid, subform);
         if (HasSourceProcessing(coding, "SORT")) values.Sort(StringComparer.Ordinal);
         return NewResponse(coding, ResponseStatus.ValueChanged, subform, string.Join('_', values));
     }
