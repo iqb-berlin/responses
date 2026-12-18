@@ -30,11 +30,13 @@ export function isMatchRuleSet(
     return false;
   }
 
-  // No match anywhere is different from a successful match whose optional
-  // group was not populated. A list wrapper must not unlock a fallback score.
-  const unparsed = Array.isArray(valueToCheck) && (isValueArray ?
-    valueToCheck.length > 0 && valueToCheck.every(item => Array.isArray(item) && !item.length) :
-    !valueToCheck.length);
+  // Check only the addressed input. An empty fragment list means no match,
+  // unlike a matched pattern with an absent optional capture.
+  const fixedMember = isValueArray && typeof position === 'number';
+  const input = fixedMember ? valueMemberToCheck : valueToCheck;
+  const unparsed = Array.isArray(input) && (isValueArray && !fixedMember ?
+    input.length > 0 && input.every(item => Array.isArray(item) && !item.length) :
+    !input.length);
   const evaluate = (value: TransformedResponseValueType, asArray: boolean) => {
     const matches = (rule: CodingRule) => {
       if (unparsed && (rule.fragment ?? -1) >= 0 && rule.method.startsWith('NUMERIC_')) {

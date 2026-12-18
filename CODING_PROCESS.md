@@ -273,7 +273,9 @@ reference produces a breaking validation problem and `CODING_ERROR` before scori
 An unmatched optional capture cannot satisfy a rule. Other rules
 and fallback codes still apply. If the pattern matches neither a scalar nor any
 member of a nonempty list, an indexed numeric rule reports `CODING_ERROR`.
-Missing list positions still fail the rule set before fragment evaluation.
+At a fixed list position, only the selected member matters. If present but
+unmatched by the pattern, it yields the same numeric fragment error regardless
+of the other members. Missing positions still fail the rule set before fragment evaluation.
 
 ### Step 4: Rule Matching
 - **Module**: `src/rule-engine/rule-matcher.ts`

@@ -5,11 +5,12 @@ namespace Iqb.Responses.Tests;
 public sealed class ArrayRuleOperatorTests
 {
     [Theory]
-    [InlineData("ABC-123", null, 0)]
-    [InlineData("ABC-123", "bad", 0)]
-    [InlineData("ABC-123", "ABC-999", 0)]
-    [InlineData("ABC-999", "ABC-123", 1)]
-    public void Fragment_rule_requires_the_selected_position(string first, string? second, double expected)
+    [InlineData("ABC-123", null, 0d)]
+    [InlineData("ABC-123", "bad", null)]
+    [InlineData("bad", "ABC-123", 1d)]
+    [InlineData("ABC-123", "ABC-999", 0d)]
+    [InlineData("ABC-999", "ABC-123", 1d)]
+    public void Fragment_rule_requires_the_selected_position(string first, string? second, double? expected)
     {
         var coding = CodingFactory.CreateCodingVariable("v");
         coding.Fragmenting = @"([A-Za-z]+)-(\d+)";
@@ -24,7 +25,7 @@ public sealed class ArrayRuleOperatorTests
         var values = new List<object?> { first };
         if (second is not null) values.Add(second);
         var result = CodingFactory.Code(new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = values }, coding);
-        Assert.Equal(ResponseStatus.CodingComplete, result.Status);
+        Assert.Equal(expected is null ? ResponseStatus.CodingError : ResponseStatus.CodingComplete, result.Status);
         Assert.Equal(expected, result.Code);
         Assert.Equal(expected, result.Score);
     }

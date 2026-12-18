@@ -88,6 +88,29 @@ public sealed class ReviewRegressionTests
         var coding = Coding(new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["5"], Fragment = 1 });
         coding.Fragmenting = @"cm (\d+)";
         coding.Codes!.Add(new CodeData { Id = 0, Type = "RESIDUAL_AUTO", Score = 0 });
+        Assert.Contains(CodingSchemeFactory.Validate([new VariableInfo { Id = "v", Type = "STRING" }], [coding]),
+            problem => problem.Type == "RULE_PARAMETER_INVALID" && problem.Breaking);
+        AssertBlockedScore(coding, "cm 5");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Only_the_selected_position_determines_numeric_fragment_errors(int position)
+    {
+        var coding = Coding(new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["5"], Fragment = 0 });
+        coding.Fragmenting = @"^(\d+) cm$";
+        coding.Codes!.Add(new CodeData { Id = 0, Type = "RESIDUAL_AUTO", Score = 0 });
+        var set = coding.Codes[0].RuleSets![0];
+        set.ValueArrayPos = position;
+        foreach (var other in new[] { "x", "7 cm", "5 cm" })
+            AssertBlockedScore(coding, position == 0 ? new[] { "x", other } : new[] { other, "x" });
+        set.ValueArrayPos = "ANY_OPEN";
+        Assert.Equal(1d, Code(new[] { "x", "5 cm" }, coding).Code);
+    }
+
+    private static void AssertBlockedScore(VariableCodingData coding, object value)
+    {
         var second = Coding(new CodingRule { Method = "MATCH", Parameters = ["B"] });
         second.Id = second.Alias = "q";
         var derived = Coding(new CodingRule { Method = "MATCH", Parameters = ["0_1"] });
@@ -95,10 +118,8 @@ public sealed class ReviewRegressionTests
         derived.SourceType = "CONCAT_CODE";
         derived.DeriveSources = ["v", "q"];
         derived.Codes![0].Score = 4;
-        Assert.Contains(CodingSchemeFactory.Validate([new VariableInfo { Id = "v", Type = "STRING" }], [coding]),
-            problem => problem.Type == "RULE_PARAMETER_INVALID" && problem.Breaking);
         var result = CodingSchemeFactory.Code(
-            [new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = "cm 5" },
+            [new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = value },
                 new Response { Id = "q", Status = ResponseStatus.ValueChanged, Value = "B" }],
             [coding, second, derived]);
         foreach (var id in new[] { "v", "d" })
@@ -125,6 +146,9 @@ public sealed class ReviewRegressionTests
         Assert.Equal(ResponseStatus.CodingError, Code("five centimeters", coding).Status);
         Assert.Equal(ResponseStatus.CodingError, Code(new[] { "five centimeters" }, coding).Status);
         Assert.Equal(1d, Code(new[] { "five centimeters", "cm(5)" }, coding).Code);
+        coding.Codes[0].RuleSets![0].ValueArrayPos = 1;
+        Assert.Equal(0d, Code(new[] { "bad", "cm" }, coding).Code);
+        coding.Codes[0].RuleSets![0].ValueArrayPos = null;
         coding.Fragmenting = @"^(?:cm)\(\d+\)$";
         Assert.Equal(ResponseStatus.CodingError, Code(new[] { "cm(5)" }, coding).Status);
     }

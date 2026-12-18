@@ -22,8 +22,10 @@ internal static class RuleEngine
         {
             return false;
         }
-        // A list wrapper must not unlock a fallback when no input matched the pattern.
-        var unparsed = valueToCheck is ICollection<object?> items && (isValueArray
+        // An unselected member cannot supply a missing pattern match.
+        var fixedMember = isValueArray && position is double;
+        var input = fixedMember ? member : valueToCheck;
+        var unparsed = input is ICollection<object?> items && (isValueArray && !fixedMember
             ? items.Count > 0 && items.All(item => item is ICollection<object?> { Count: 0 })
             : items.Count == 0);
         bool Evaluate(object? value, bool asArray)
