@@ -64,10 +64,13 @@ function findNumericValue(
 }
 
 export function checkOneValue(
-  valueToCheck: ResponseValueSingleType,
+  valueToCheck: ResponseValueSingleType | undefined,
   rule: CodingRule,
   codingProcessing: ProcessingParameterType[]
 ): boolean {
+  // Unmatched capture groups and out-of-range fragments have no value to compare.
+  if (valueToCheck === undefined) return false;
+
   let returnValue = false;
   let valueAsNumber: number | null = null;
 

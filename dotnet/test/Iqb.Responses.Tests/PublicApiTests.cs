@@ -468,7 +468,7 @@ public sealed class PublicApiTests
     }
 
     [Fact]
-    public void Invalid_fractional_fragment_follows_the_JavaScript_runtime()
+    public void Invalid_fractional_fragment_does_not_match_a_regex()
     {
         var coding = Coding("x", "BASE");
         coding.Fragmenting = "(.)";
@@ -498,12 +498,12 @@ public sealed class PublicApiTests
 
         var result = CodingFactory.Code(new Response { Id = "x", Status = "VALUE_CHANGED", Value = "0" }, coding);
 
-        Assert.Equal(7d, result.Code);
-        Assert.Equal(ResponseStatus.CodingComplete, result.Status);
+        Assert.Null(result.Code);
+        Assert.Equal(ResponseStatus.CodingIncomplete, result.Status);
     }
 
     [Fact]
-    public void Invalid_fractional_fragment_with_numeric_rule_reports_a_coding_error()
+    public void Invalid_fractional_fragment_does_not_match_a_numeric_rule()
     {
         var coding = Coding("x", "BASE");
         coding.Fragmenting = "(.)";
@@ -537,8 +537,9 @@ public sealed class PublicApiTests
             coding,
             error => reported = error);
 
-        Assert.IsType<InvalidOperationException>(reported);
-        Assert.Equal(ResponseStatus.CodingError, result.Status);
+        Assert.Null(reported);
+        Assert.Null(result.Code);
+        Assert.Equal(ResponseStatus.CodingIncomplete, result.Status);
     }
 
     private static VariableCodingData Coding(string id, string sourceType, params string[] sources) => new()

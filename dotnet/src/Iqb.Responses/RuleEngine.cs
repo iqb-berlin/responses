@@ -16,40 +16,38 @@ internal static class RuleEngine
         }
 
         var member = ResolveArrayMember(valueToCheck, ruleSet, isValueArray, out var hasMember);
-        // An absent position must not fall back to matching the entire answer.
-        if (isValueArray && ruleSet.ValueArrayPos is double && !hasMember)
+        // Direct calls bypass the legacy scheme loader. A scalar only supplies position zero.
+        var position = ruleSet.ValueArrayPos is -1d ? "ANY" : ruleSet.ValueArrayPos;
+        if (position is double index && !hasMember && (isValueArray || index != 0))
         {
             return false;
         }
-        var valueToEvaluate = hasMember ? member : valueToCheck;
-        var arrayForRules = !hasMember && isValueArray;
-        var matches = EvaluateRules(valueToEvaluate, ruleSet, arrayForRules, codingProcessing);
-
-        if (!matches || !isValueArray || valueToCheck is not IEnumerable<object?> sequence)
+        // A completely unparsed scalar (e.g. a malformed coordinate pair) must not
+        // silently receive a fallback score when a numeric rule requires a fragment.
+        var unparsedScalar = !isValueArray && valueToCheck is ICollection<object?> { Count: 0 };
+        bool Evaluate(object? value, bool asArray)
         {
-            return matches;
+            bool Matches(CodingRule rule)
+            {
+                if (unparsedScalar && rule.Fragment >= 0 && rule.Method.StartsWith("NUMERIC_", StringComparison.Ordinal))
+                    throw new InvalidOperationException("No fragments found for a numeric rule on a scalar answer.");
+                return IsMatchRule(value, rule, asArray, codingProcessing);
+            }
+            return ruleSet.RuleOperatorAnd == true ? ruleSet.Rules.All(Matches) : ruleSet.Rules.Any(Matches);
         }
 
-        var values = sequence.ToList();
-        var position = ruleSet.ValueArrayPos as string;
-        if (position == "ANY_OPEN" && values.Count > 0)
+        if (hasMember) return Evaluate(member, false);
+        if (!Evaluate(valueToCheck, isValueArray)) return false;
+        if (isValueArray && valueToCheck is IEnumerable<object?> sequence)
         {
-            return values.Any(value => EvaluateRules(value, ruleSet, false, codingProcessing));
+            var values = sequence.ToList();
+            if (position is "ANY_OPEN" && values.Count > 0)
+                return values.Any(value => Evaluate(value, false));
+            if (position is "ANY" && values.Count > 1)
+                return values.All(value => Evaluate(value, false));
         }
-        if (position == "ANY" && values.Count > 1)
-        {
-            return values.All(value => EvaluateRules(value, ruleSet, false, codingProcessing));
-        }
-        return matches;
+        return true;
     }
-
-    private static bool EvaluateRules(
-        object? value,
-        RuleSet ruleSet,
-        bool isValueArray,
-        IReadOnlyCollection<string> codingProcessing) => ruleSet.RuleOperatorAnd == true
-            ? ruleSet.Rules.All(rule => IsMatchRule(value, rule, isValueArray, codingProcessing))
-            : ruleSet.Rules.Any(rule => IsMatchRule(value, rule, isValueArray, codingProcessing));
 
     private static object? ResolveArrayMember(object? value, RuleSet ruleSet, bool isArray, out bool found)
     {
@@ -142,9 +140,8 @@ internal static class RuleEngine
         var parameters = rule.Parameters ?? [];
         if (ReferenceEquals(value, EcmaScript.Undefined))
         {
-            if (rule.Method.StartsWith("NUMERIC_", StringComparison.Ordinal))
-                throw new InvalidOperationException("A numeric rule cannot evaluate an undefined fragment.");
-            return rule.Method == "MATCH_REGEX" && FindRegex("undefined", parameters, processing.Contains("IGNORE_CASE"));
+            // Neither absent fragments nor unmatched groups can satisfy a rule.
+            return false;
         }
         switch (rule.Method)
         {

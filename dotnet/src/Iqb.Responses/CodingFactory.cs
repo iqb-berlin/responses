@@ -40,6 +40,8 @@ public static class CodingFactory
     public static Response Code(Response response, VariableCodingData? coding, Action<Exception>? onError = null)
     {
         var result = IqbJson.Clone(response);
+        result.Code = null;
+        result.Score = null;
         if (coding?.Codes is not { Count: > 0 })
         {
             result.Status = ResponseStatus.NoCoding;

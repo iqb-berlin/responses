@@ -157,11 +157,12 @@ This diagram shows how data is transformed at each stage of the pipeline:
 - **Functions**:
   - `normalizeDisplayedToValueChanged()`
   - `normalizeNotReachedToValueChanged()`
-  - `markEmptyValuesInvalidForBaseUnlessAllowed()`
+  - `prepareChangedResponses()`
 - **Purpose**: Standardize response statuses based on variable configuration
 - **Transformations**:
   - `DISPLAYED` → `VALUE_CHANGED` (if `TAKE_DISPLAYED_AS_VALUE_CHANGED` is set)
   - `NOT_REACHED` → `VALUE_CHANGED` (if `TAKE_NOT_REACHED_AS_VALUE_CHANGED` is set)
+  - For a known variable with status `VALUE_CHANGED`, remove any previous code and score before recoding.
   - Empty values → `INVALID` (for BASE variables unless `TAKE_EMPTY_AS_VALID` is set)
 
 ### 4. **CONFLICT RESOLUTION Stage**
@@ -261,6 +262,15 @@ The rule-based coding process follows this decision flow:
      - Evaluate all rule sets for the code
      - If `ruleSetOperatorAnd` is true: ALL rule sets must match
      - If `ruleSetOperatorAnd` is false: ANY rule set must match
+
+A numeric `valueArrayPos` selects a zero-based position in the original response.
+Scalars supply only position 0, even when fragmented. Missing positions cannot match.
+Direct factory calls interpret legacy `-1` as `ANY`, just like the scheme loader.
+Use the loader before validating legacy input, since current numeric indices must be nonnegative integers.
+
+An absent fragment or unmatched optional capture cannot satisfy a rule. Other rules
+and fallback codes still apply. If a scalar yields no fragments at all, an indexed
+numeric rule retains the existing `CODING_ERROR` behavior for malformed input.
 
 ### Step 4: Rule Matching
 - **Module**: `src/rule-engine/rule-matcher.ts`

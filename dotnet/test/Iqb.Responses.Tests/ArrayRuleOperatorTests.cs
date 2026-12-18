@@ -6,6 +6,7 @@ public sealed class ArrayRuleOperatorTests
 {
     [Theory]
     [InlineData("ABC-123", null, 0)]
+    [InlineData("ABC-123", "bad", 0)]
     [InlineData("ABC-123", "ABC-999", 0)]
     [InlineData("ABC-999", "ABC-123", 1)]
     public void Fragment_rule_requires_the_selected_position(string first, string? second, double expected)
@@ -26,6 +27,128 @@ public sealed class ArrayRuleOperatorTests
         Assert.Equal(ResponseStatus.CodingComplete, result.Status);
         Assert.Equal(expected, result.Code);
         Assert.Equal(expected, result.Score);
+    }
+
+    [Fact]
+    public void Only_position_zero_can_address_a_scalar_even_after_fragmentation()
+    {
+        var set = new RuleSet { ValueArrayPos = 1, Rules = [new CodingRule { Method = "IS_NULL" }] };
+        Assert.False(RuleEngine.IsMatchRuleSet(null, set, false, []));
+        Assert.True(RuleEngine.IsMatchRuleSet(new object?[] { 0, null }, set, true, []));
+        set.ValueArrayPos = 0;
+        Assert.True(RuleEngine.IsMatchRuleSet(null, set, false, []));
+        var coding = CodingFactory.CreateCodingVariable("v");
+        coding.Fragmenting = @"([A-Za-z]+)-(\d+)";
+        set.Rules = [new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["123"], Fragment = 1 }];
+        coding.Codes = [new CodeData { Id = 1, Score = 1, RuleSets = [set] }];
+        var response = new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = "ABC-123", Code = 9d, Score = 3d };
+        Assert.Equal(1d, CodingFactory.Code(response, coding).Score);
+        set.ValueArrayPos = 1;
+        var result = CodingFactory.Code(response, coding);
+        Assert.Equal(ResponseStatus.CodingIncomplete, result.Status);
+        Assert.Null(result.Code);
+        Assert.Null(result.Score);
+        var incomplete = Assert.Single(CodingSchemeFactory.Code([response], [coding]));
+        Assert.Equal(ResponseStatus.CodingIncomplete, incomplete.Status);
+        Assert.Null(incomplete.Code);
+        Assert.Null(incomplete.Score);
+        coding.Codes.Add(new CodeData { Id = 7, Type = "RESIDUAL_AUTO", Score = 0 });
+        Assert.Equal(7d, CodingFactory.Code(response, coding).Code);
+        coding.Fragmenting = "(";
+        result = CodingFactory.Code(response, coding);
+        Assert.Equal(ResponseStatus.CodingError, result.Status);
+        Assert.Null(result.Code);
+        Assert.Null(result.Score);
+        Assert.Equal(9d, response.Code);
+        Assert.Equal(3d, response.Score);
+    }
+
+    [Fact]
+    public void Unparseable_scalar_point_cannot_silently_receive_a_residual_score()
+    {
+        var coding = CodingFactory.CreateCodingVariable("v");
+        coding.Fragmenting = @"^A = \((\d+), (\d+)\)$";
+        coding.Codes = [new CodeData { Id = 1, RuleSets = [new RuleSet
+        {
+            Rules = [new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["1"], Fragment = 0 }]
+        }] }, new CodeData { Id = 0, Type = "RESIDUAL_AUTO", Score = 0 }];
+        var response = new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = "A = {}" };
+        var malformed = CodingFactory.Code(response, coding);
+        Assert.Equal(ResponseStatus.CodingError, malformed.Status);
+        Assert.Null(malformed.Code);
+        Assert.Null(malformed.Score);
+        response.Value = "A = (9, 2)";
+        Assert.Equal(0d, CodingFactory.Code(response, coding).Score);
+    }
+
+    [Fact]
+    public void Only_changed_answers_lose_stale_results_even_when_coding_is_skipped()
+    {
+        var coding = CodingFactory.CreateCodingVariable("v");
+        var response = new Response { Id = "v", Status = ResponseStatus.CodingComplete, Code = 9d, Score = 3, Value = "A" };
+        Response Evaluate() => Assert.Single(CodingSchemeFactory.Code([response], [coding]));
+        Assert.Equal(3d, Evaluate().Score);
+        response.Status = ResponseStatus.ValueChanged;
+        var uncoded = Evaluate();
+        Assert.Equal(ResponseStatus.NoCoding, uncoded.Status);
+        Assert.Null(uncoded.Code);
+        Assert.Null(uncoded.Score);
+        response.Value = Array.Empty<string>();
+        var invalid = Evaluate();
+        Assert.Equal(ResponseStatus.Invalid, invalid.Status);
+        Assert.Null(invalid.Code);
+        Assert.Null(invalid.Score);
+        Assert.Equal(3d, response.Score);
+    }
+
+    [Theory]
+    [InlineData(null, ResponseStatus.CodingComplete)]
+    [InlineData("A", ResponseStatus.CodingComplete)]
+    [InlineData("B", ResponseStatus.CodingIncomplete)]
+    public void Legacy_minus_one_matches_the_loader_on_direct_calls(string? second, string status)
+    {
+        var set = new RuleSet { ValueArrayPos = -1, Rules = [new CodingRule { Method = "MATCH", Parameters = ["A"] }] };
+        var coding = CodingFactory.CreateCodingVariable("v");
+        coding.Codes = [new CodeData { Id = 1, RuleSets = [set] }];
+        var loaded = new CodingScheme([coding]).VariableCodings[0];
+        var values = new List<string> { "A" };
+        if (second is not null) values.Add(second);
+        var response = new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = values };
+        var direct = CodingFactory.Code(response, coding);
+        Assert.Equal(status, direct.Status);
+        Assert.Equal(CodingFactory.Code(response, loaded).Status, direct.Status);
+        Assert.Equal(-1d, set.ValueArrayPos);
+    }
+
+    [Fact]
+    public void Fractional_positions_are_invalid_even_without_position_labels()
+    {
+        var coding = CodingFactory.CreateCodingVariable("v");
+        coding.Codes = [new CodeData { Id = 1, RuleSets = [new RuleSet
+        {
+            ValueArrayPos = 0.5d, Rules = [new CodingRule { Method = "IS_EMPTY" }]
+        }] }];
+        var info = new VariableInfo { Id = "v", Type = "STRING", Multiple = true };
+        Assert.Contains(CodingSchemeFactory.Validate([info], [coding]),
+            problem => problem.Type == "RULESET_VALUE_ARRAY_POS_INVALID" && problem.Breaking);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public void Missing_capture_is_distinct_from_the_text_undefined(int? position)
+    {
+        var coding = CodingFactory.CreateCodingVariable("v");
+        coding.Fragmenting = "^(A)(?:-(.*))?$";
+        coding.Codes = [new CodeData { Id = 1, RuleSets = [new RuleSet
+        {
+            ValueArrayPos = position,
+            Rules = [new CodingRule { Method = "MATCH_REGEX", Fragment = 1, Parameters = ["^undefined$"] }]
+        }] }, new CodeData { Id = 0, Type = "RESIDUAL_AUTO" }];
+        var response = new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = new[] { "A" } };
+        Assert.Equal(0d, CodingFactory.Code(response, coding).Code);
+        response.Value = new[] { "A-undefined" };
+        Assert.Equal(1d, CodingFactory.Code(response, coding).Code);
     }
 
     [Fact]

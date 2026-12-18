@@ -128,15 +128,15 @@ public sealed class ReviewRegressionTests
     }
 
     [Theory]
-    [InlineData("IS_EMPTY", null, "CODING_INCOMPLETE")]
-    [InlineData("IS_NULL", null, "CODING_INCOMPLETE")]
-    [InlineData("MATCH_REGEX", "^undefined$", "CODING_COMPLETE")]
-    [InlineData("NUMERIC_MATCH", "0", "CODING_ERROR")]
-    public void Optional_capture_preserves_an_absent_fragment(string method, string? parameter, string expectedStatus)
+    [InlineData("IS_EMPTY", null)]
+    [InlineData("IS_NULL", null)]
+    [InlineData("MATCH_REGEX", "^undefined$")]
+    [InlineData("NUMERIC_MATCH", "0")]
+    public void Absent_optional_capture_does_not_match(string method, string? parameter)
     {
         var coding = Coding(new CodingRule { Method = method, Fragment = 0, Parameters = parameter is null ? [] : [parameter] });
         coding.Fragmenting = "(a)?(b)";
-        Assert.Equal(expectedStatus, Code("b", coding).Status);
+        Assert.Equal(ResponseStatus.CodingIncomplete, Code("b", coding).Status);
     }
 
     [Theory]
@@ -269,14 +269,14 @@ public sealed class ReviewRegressionTests
     }
 
     [Theory]
-    [InlineData("IS_EMPTY", null, "CODING_INCOMPLETE")]
-    [InlineData("MATCH_REGEX", "^undefined$", "CODING_COMPLETE")]
-    [InlineData("NUMERIC_MATCH", "0", "CODING_ERROR")]
-    public void Missing_fragments_in_array_members_keep_undefined_semantics(string method, string? parameter, string expectedStatus)
+    [InlineData("IS_EMPTY", null)]
+    [InlineData("MATCH_REGEX", "^undefined$")]
+    [InlineData("NUMERIC_MATCH", "0")]
+    public void Missing_fragments_in_array_members_never_match(string method, string? parameter)
     {
         var coding = Coding(new CodingRule { Method = method, Fragment = 2, Parameters = parameter is null ? [] : [parameter] });
         coding.Fragmenting = "(.)";
-        Assert.Equal(expectedStatus, Code(new List<object?> { "a", "b" }, coding).Status);
+        Assert.Equal(ResponseStatus.CodingIncomplete, Code(new List<object?> { "a", "b" }, coding).Status);
     }
 
     [Theory]

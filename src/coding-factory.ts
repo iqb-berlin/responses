@@ -84,6 +84,9 @@ export abstract class CodingFactory {
   ): Response {
     const newResponse: Response = deepClone(response);
 
+    delete newResponse.code;
+    delete newResponse.score;
+
     // Check if coding data exists
     if (!coding || (coding.codes?.length ?? 0) === 0) {
       newResponse.status = CODING_SCHEME_STATUS.NO_CODING;

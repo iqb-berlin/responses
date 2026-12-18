@@ -41,13 +41,13 @@ export const normalizeNotReachedToValueChanged = (
     });
 };
 
-export const markEmptyValuesInvalidForBaseUnlessAllowed = (
+export const prepareChangedResponses = (
   responses: Response[],
   variableCodings: VariableCodingData[]
 ): void => {
   const codingById = new Map(variableCodings.map(c => [c.id, c] as const));
   responses
-    .filter(r => r.status === CODING_SCHEME_STATUS.VALUE_CHANGED && CodingFactory.isEmptyValue(r.value))
+    .filter(r => r.status === CODING_SCHEME_STATUS.VALUE_CHANGED)
     .forEach(r => {
       const myCoding = codingById.get(r.id);
 
@@ -55,11 +55,14 @@ export const markEmptyValuesInvalidForBaseUnlessAllowed = (
         return;
       }
 
+      // Empty or uncoded answers can bypass CodingFactory.code entirely.
+      delete r.code;
+      delete r.score;
       const isBaseType = myCoding.sourceType === 'BASE';
       const takeEmptyAsValid =
         myCoding.sourceParameters?.processing?.includes('TAKE_EMPTY_AS_VALID' as SourceProcessingType) || false;
 
-      if (isBaseType && !takeEmptyAsValid) {
+      if (isBaseType && !takeEmptyAsValid && CodingFactory.isEmptyValue(r.value)) {
         r.status = CODING_SCHEME_STATUS.INVALID;
       }
     });

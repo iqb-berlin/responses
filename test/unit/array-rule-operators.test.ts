@@ -1,5 +1,7 @@
-import { CodingRule, RuleSet, VariableCodingData } from '@iqbspecs/coding-scheme';
-import { CodingFactory } from '../../src';
+import {
+  CodingRule, CodingScheme, RuleSet, VariableCodingData
+} from '@iqbspecs/coding-scheme';
+import { CodingFactory, CodingSchemeFactory } from '../../src';
 import { isMatchRuleSet } from '../../src/rule-engine';
 
 describe('array references and rule operators', () => {
@@ -8,7 +10,9 @@ describe('array references and rule operators', () => {
     { method: 'MATCH', parameters: ['B'] }
   ];
 
-  test.each<[string[], number]>([
+  test.each<[string | string[], number]>([
+    ['ABC-123', 0],
+    [['ABC-123', 'bad'], 0],
     [['ABC-123'], 0],
     [['ABC-123', 'ABC-999'], 0],
     [['ABC-999', 'ABC-123'], 1]
@@ -27,6 +31,94 @@ describe('array references and rule operators', () => {
     }];
     const result = CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
     expect(result).toMatchObject({ status: 'CODING_COMPLETE', code: expected, score: expected });
+  });
+
+  test('only position zero can address a scalar, including null and fragmented text', () => {
+    const rules: CodingRule[] = [{ method: 'IS_NULL' }];
+    expect(isMatchRuleSet(null, { rules, valueArrayPos: 1 }, false, [])).toBe(false);
+    expect(isMatchRuleSet([0, null], { rules, valueArrayPos: 1 }, true, [])).toBe(true);
+    expect(isMatchRuleSet('A', { rules: alternatives, valueArrayPos: 99 }, false, [])).toBe(false);
+    expect(isMatchRuleSet(['A'], { rules: alternatives, valueArrayPos: 0 }, false, [])).toBe(true);
+  });
+
+  test.each<[string[], string]>([
+    [['A'], 'CODING_COMPLETE'],
+    [['A', 'A'], 'CODING_COMPLETE'],
+    [['A', 'B'], 'CODING_INCOMPLETE']
+  ])('legacy -1 matches the loader on direct calls for %j without mutating the scheme', (value, status) => {
+    const set = { rules: [alternatives[0]], valueArrayPos: -1 };
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.codes = [{ id: 1, ruleSets: [set] }];
+    const loaded = new CodingScheme({ version: '3.3', variableCodings: [structuredClone(coding)] });
+    const response = { id: 'v', status: 'VALUE_CHANGED' as const, value };
+    const result = CodingFactory.code(response, coding);
+    expect(result.status).toBe(status);
+    expect(result).toEqual(CodingFactory.code(response, loaded.variableCodings[0]));
+    expect(set.valueArrayPos).toBe(-1);
+  });
+
+  test.each([0.5, NaN, Infinity])('rejects invalid index %s even without position labels', valueArrayPos => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.codes = [{ id: 1, ruleSets: [{ rules: alternatives, valueArrayPos }] }];
+    expect(CodingSchemeFactory.validate([{ id: 'v', type: 'string', multiple: true }], [coding]))
+      .toContainEqual(expect.objectContaining({ type: 'RULESET_VALUE_ARRAY_POS_INVALID', breaking: true }));
+  });
+
+  test.each([undefined, 0])('a missing capture is distinct from literal undefined (position %s)', valueArrayPos => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.fragmenting = '^(A)(?:-(.*))?$';
+    coding.codes = [{
+      id: 1,
+      ruleSets: [{ valueArrayPos, rules: [{ method: 'MATCH_REGEX', parameters: ['^undefined$'], fragment: 1 }] }]
+    }, { id: 0, type: 'RESIDUAL_AUTO', ruleSets: [] }];
+    const code = (value: string[]) => CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
+    expect(code(['A']).code).toBe(0);
+    expect(code(['A-undefined']).code).toBe(1);
+  });
+
+  test('an unparseable scalar point cannot silently receive a residual score', () => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.fragmenting = '^A = \\((\\d+), (\\d+)\\)$';
+    coding.codes = [{
+      id: 1, ruleSets: [{ rules: [{ method: 'NUMERIC_MATCH', parameters: ['1'], fragment: 0 }] }]
+    }, { id: 0, type: 'RESIDUAL_AUTO', score: 0 }];
+    const code = (value: string) => CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
+    expect(code('A = {}')).toEqual({ id: 'v', status: 'CODING_ERROR', value: 'A = {}' });
+    expect(code('A = (9, 2)')).toMatchObject({ status: 'CODING_COMPLETE', code: 0, score: 0 });
+  });
+
+  test('the pipeline drops stale results only for changed answers, even when coding is skipped', () => {
+    const coding = CodingFactory.createCodingVariable('v');
+    const old = {
+      id: 'v', code: 9, score: 3, value: ['A'], status: 'CODING_COMPLETE' as const
+    };
+    const changed = { ...old, status: 'VALUE_CHANGED' as const };
+    expect(CodingSchemeFactory.code([old], [coding])).toEqual([old]);
+    expect(CodingSchemeFactory.code([changed], [coding])).toEqual([{ id: 'v', status: 'NO_CODING', value: ['A'] }]);
+    expect(CodingSchemeFactory.code([{ ...changed, value: [] }], [coding]))
+      .toEqual([{ id: 'v', status: 'INVALID', value: [] }]);
+    expect(changed.score).toBe(3);
+  });
+
+  test('recoding never retains previous points on a missing position or coding error', () => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.codes = [{ id: 1, score: 1, ruleSets: [{ valueArrayPos: 1, rules: alternatives }] }];
+    const response = {
+      id: 'v', status: 'VALUE_CHANGED' as const, value: ['A'], code: 1, score: 1
+    };
+    const { id, value } = response;
+    expect(CodingFactory.code(response, coding)).toEqual({ id, value, status: 'CODING_INCOMPLETE' });
+    const [incomplete] = CodingSchemeFactory.code([response], [coding]);
+    expect(incomplete.status).toBe('CODING_INCOMPLETE');
+    expect(incomplete.code).toBeUndefined();
+    expect(incomplete.score).toBeUndefined();
+    coding.codes.push({
+      id: 7, score: 0, type: 'RESIDUAL_AUTO', ruleSets: []
+    });
+    expect(CodingFactory.code(response, coding)).toMatchObject({ status: 'CODING_COMPLETE', code: 7, score: 0 });
+    coding.fragmenting = '(';
+    expect(CodingFactory.code(response, coding)).toEqual({ id, value, status: 'CODING_ERROR' });
+    expect(response).toMatchObject({ status: 'VALUE_CHANGED', code: 1, score: 1 });
   });
 
   test('distinguishes a missing position from a present null and an omitted position', () => {

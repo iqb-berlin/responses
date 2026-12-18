@@ -438,7 +438,7 @@ export const validateCodingScheme = (
             );
           }
 
-          if (typeof valueArrayPos === 'number' && valueArrayPos < 0) {
+          if (typeof valueArrayPos === 'number' && (!Number.isInteger(valueArrayPos) || valueArrayPos < 0)) {
             pushRulesetValueArrayPosInvalid(
               c.alias || c.id,
               c.label || '',
