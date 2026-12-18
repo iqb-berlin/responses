@@ -30,6 +30,42 @@ public sealed class PublicApiTests
         Assert.Contains(problems, item => item.Type == "VACANT" && !item.Breaking);
     }
 
+    [Theory]
+    [InlineData("NUMERIC_LESS_THAN", true, false, false)]
+    [InlineData("NUMERIC_MAX", true, true, false)]
+    [InlineData("NUMERIC_MORE_THAN", false, false, true)]
+    [InlineData("NUMERIC_MIN", false, true, true)]
+    public void Comparisons_use_the_full_decimal_threshold(string method, bool below, bool equal, bool above)
+    {
+        foreach (var threshold in new[] { "4,5", "4.5", " 4.5 ", "+45e-1" })
+        {
+            var set = new RuleSet { Rules = [new CodingRule { Method = method, Parameters = [threshold] }] };
+            Assert.Equal(below, RuleEngine.IsMatchRuleSet("4,2", set, false, []));
+            Assert.Equal(equal, RuleEngine.IsMatchRuleSet(4.5d, set, false, []));
+            Assert.Equal(above, RuleEngine.IsMatchRuleSet("4.8", set, false, []));
+        }
+    }
+
+    [Theory]
+    [InlineData("-4,5", true)]
+    [InlineData(".5", true)]
+    [InlineData("0", true)]
+    [InlineData("+45e-1", true)]
+    [InlineData("4foo", false)]
+    [InlineData("4.5,6", false)]
+    [InlineData("4\n5", false)]
+    [InlineData("", false)]
+    [InlineData("1e400", false)]
+    public void Comparison_parameters_are_validated_as_evaluated(string threshold, bool valid)
+    {
+        var set = new RuleSet { Rules = [new CodingRule { Method = "NUMERIC_MAX", Parameters = [threshold] }] };
+        var coding = Coding("v", "BASE");
+        coding.Codes = [new CodeData { Id = 1d, RuleSets = [set] }];
+        var problems = CodingSchemeFactory.Validate([Info("v", "number")], [coding]);
+        Assert.Equal(!valid, problems.Any(p => p.Type == "RULE_PARAMETER_INVALID" && p.Breaking));
+        Assert.Equal(valid, RuleEngine.IsMatchRuleSet(-5d, set, false, []));
+    }
+
     [Fact]
     public void Validation_reports_rule_problems()
     {

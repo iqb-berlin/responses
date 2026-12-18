@@ -247,6 +247,20 @@ describe('CodingSchemeFactory', () => {
         .toBe(false);
     });
 
+    test.each<[string, boolean]>([
+      ['-4,5', true], ['-4.5', true], ['.5', true], ['0', true], ['+45e-1', true],
+      ['4foo', false], ['4.5,6', false], ['4\n5', false], ['', false], ['1e400', false]
+    ])('validates and evaluates the same NUMERIC_MAX threshold %j', (threshold, valid) => {
+      const coding = CodingFactory.createCodingVariable('v');
+      coding.codes = [{
+        id: 1, ruleSets: [{ rules: [{ method: 'NUMERIC_MAX', parameters: [threshold] }] }]
+      }];
+      const problems = CodingSchemeFactory.validate([{ id: 'v', type: 'number' }], [coding]);
+      expect(problems.some(p => p.type === 'RULE_PARAMETER_INVALID' && p.breaking)).toBe(!valid);
+      const result = CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value: -5 }, coding);
+      expect(result.status).toBe(valid ? 'CODING_COMPLETE' : 'CODING_INCOMPLETE');
+    });
+
     test('detects RULE_PARAMETER_INVALID for non-numeric NUMERIC_MIN parameter', () => {
       const baseVars: VariableInfo[] = [
         { id: 'v1' }
