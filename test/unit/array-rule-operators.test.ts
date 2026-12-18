@@ -8,6 +8,36 @@ describe('array references and rule operators', () => {
     { method: 'MATCH', parameters: ['B'] }
   ];
 
+  test.each<[string[], number]>([
+    [['ABC-123'], 0],
+    [['ABC-123', 'ABC-999'], 0],
+    [['ABC-999', 'ABC-123'], 1]
+  ])('requires the second position for fragmented answer %j', (value, expected) => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.fragmenting = '([A-Za-z]+)-(\\d+)';
+    coding.codes = [{
+      id: 1,
+      score: 1,
+      ruleSets: [{
+        valueArrayPos: 1,
+        rules: [{ method: 'NUMERIC_MATCH', parameters: ['123'], fragment: 1 }]
+      }]
+    }, {
+      id: 0, score: 0, type: 'RESIDUAL_AUTO', ruleSets: []
+    }];
+    const result = CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
+    expect(result).toMatchObject({ status: 'CODING_COMPLETE', code: expected, score: expected });
+  });
+
+  test('distinguishes a missing position from a present null and an omitted position', () => {
+    const rules: CodingRule[] = [{ method: 'IS_NULL' }];
+    expect(isMatchRuleSet([null], { rules, valueArrayPos: 0 }, true, [])).toBe(true);
+    expect(isMatchRuleSet([null], { rules, valueArrayPos: 1 }, true, [])).toBe(false);
+    expect(isMatchRuleSet([null], { rules }, true, [])).toBe(true);
+    expect(isMatchRuleSet(null, { rules, valueArrayPos: 0 }, false, [])).toBe(true);
+    expect(isMatchRuleSet([], { rules: [{ method: 'IS_EMPTY' }], valueArrayPos: 0 }, true, [])).toBe(false);
+  });
+
   test.each<['ANY' | 'ANY_OPEN', string[], boolean]>([
     ['ANY', ['A', 'B'], true],
     ['ANY', ['A', 'C'], false],

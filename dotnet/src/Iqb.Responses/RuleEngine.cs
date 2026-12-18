@@ -16,6 +16,11 @@ internal static class RuleEngine
         }
 
         var member = ResolveArrayMember(valueToCheck, ruleSet, isValueArray, out var hasMember);
+        // An absent position must not fall back to matching the entire answer.
+        if (isValueArray && ruleSet.ValueArrayPos is double && !hasMember)
+        {
+            return false;
+        }
         var valueToEvaluate = hasMember ? member : valueToCheck;
         var arrayForRules = !hasMember && isValueArray;
         var matches = EvaluateRules(valueToEvaluate, ruleSet, arrayForRules, codingProcessing);

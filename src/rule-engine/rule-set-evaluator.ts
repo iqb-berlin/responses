@@ -61,6 +61,11 @@ export function isMatchRuleSet(
     isValueArray
   );
 
+  // An absent position must not fall back to matching the entire answer.
+  if (isValueArray && typeof ruleSet.valueArrayPos === 'number' && valueMemberToCheck === undefined) {
+    return false;
+  }
+
   const valueToEvaluate =
     typeof valueMemberToCheck !== 'undefined' ?
       valueMemberToCheck :

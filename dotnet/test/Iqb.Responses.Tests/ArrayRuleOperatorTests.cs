@@ -5,6 +5,40 @@ namespace Iqb.Responses.Tests;
 public sealed class ArrayRuleOperatorTests
 {
     [Theory]
+    [InlineData("ABC-123", null, 0)]
+    [InlineData("ABC-123", "ABC-999", 0)]
+    [InlineData("ABC-999", "ABC-123", 1)]
+    public void Fragment_rule_requires_the_selected_position(string first, string? second, double expected)
+    {
+        var coding = CodingFactory.CreateCodingVariable("v");
+        coding.Fragmenting = @"([A-Za-z]+)-(\d+)";
+        coding.Codes = [new CodeData
+        {
+            Id = 1d, Score = 1, RuleSets = [new RuleSet
+            {
+                ValueArrayPos = 1,
+                Rules = [new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["123"], Fragment = 1 }]
+            }]
+        }, new CodeData { Id = 0d, Score = 0, Type = "RESIDUAL_AUTO" }];
+        var values = new List<object?> { first };
+        if (second is not null) values.Add(second);
+        var result = CodingFactory.Code(new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = values }, coding);
+        Assert.Equal(ResponseStatus.CodingComplete, result.Status);
+        Assert.Equal(expected, result.Code);
+        Assert.Equal(expected, result.Score);
+    }
+
+    [Fact]
+    public void Missing_position_is_distinct_from_an_explicit_null()
+    {
+        var set = new RuleSet { ValueArrayPos = 0, Rules = [new CodingRule { Method = "IS_NULL" }] };
+        var values = new List<object?> { null };
+        Assert.True(RuleEngine.IsMatchRuleSet(values, set, true, []));
+        set.ValueArrayPos = 1;
+        Assert.False(RuleEngine.IsMatchRuleSet(values, set, true, []));
+    }
+
+    [Theory]
     [InlineData("ANY", false, true)]
     [InlineData("ANY", true, false)]
     [InlineData("ANY_OPEN", true, true)]
