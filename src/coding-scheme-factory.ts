@@ -11,7 +11,7 @@ import { validateCodingScheme } from './validation/validate-coding-scheme.js';
 import { groupResponsesBySubform } from './subform/grouping.js';
 import { mapResponseAliasToId, mapResponseIdToAlias } from './mapping/alias-mapper.js';
 import {
-  markEmptyValuesInvalidForBaseUnlessAllowed,
+  prepareChangedResponses,
   normalizeDisplayedToValueChanged,
   normalizeNotReachedToValueChanged
 } from './normalize/response-status.js';
@@ -101,7 +101,7 @@ export abstract class CodingSchemeFactory {
     const normalized = [...responses];
     normalizeDisplayedToValueChanged(normalized, variableCodings);
     normalizeNotReachedToValueChanged(normalized, variableCodings);
-    markEmptyValuesInvalidForBaseUnlessAllowed(normalized, variableCodings);
+    prepareChangedResponses(normalized, variableCodings);
     return normalized;
   }
 

@@ -40,6 +40,8 @@ public static class CodingFactory
     public static Response Code(Response response, VariableCodingData? coding, Action<Exception>? onError = null)
     {
         var result = IqbJson.Clone(response);
+        result.Code = null;
+        result.Score = null;
         if (coding?.Codes is not { Count: > 0 })
         {
             result.Status = ResponseStatus.NoCoding;
@@ -49,12 +51,18 @@ public static class CodingFactory
         object? transformed;
         try
         {
+            var regex = ValueTransforms.FragmentRegex(coding.Fragmenting);
+            var count = regex is null ? 0 : regex.GetGroupNumbers().Length - 1;
+            if (coding.Codes.Any(code => code.RuleSets?.Any(set =>
+                set.Rules.Any(rule => !CodingSchemeValidation.ValidFragment(rule.Fragment, count))) == true))
+                throw new InvalidOperationException("Invalid fragment reference in coding rules.");
             transformed = ValueTransforms.TransformValue(
                 result.Value,
-                coding.Fragmenting ?? string.Empty,
+                regex,
                 coding.Processing?.Contains("SORT_ARRAY") == true);
         }
-        catch (Exception error) when (error is ArgumentException or NotSupportedException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or
+                                      NotSupportedException or System.Text.RegularExpressions.RegexMatchTimeoutException)
         {
             onError?.Invoke(error);
             result.Status = ResponseStatus.CodingError;

@@ -6,6 +6,7 @@ import {
 import { VariableInfoInput } from '../variable-info.js';
 import { CodingSchemeProblem } from '../coding-interfaces.js';
 import { normalizeVariableInfoType } from '../normalize/variable-info-spelling.js';
+import { fragmentCount, validFragment } from '../rule-engine/fragment-reference.js';
 
 type CodingValueType = 'numeric' | 'boolean' | 'string' | 'other' | 'unknown';
 
@@ -420,6 +421,7 @@ export const validateCodingScheme = (
     }
 
     if ((c.codes?.length ?? 0) > 0) {
+      const count = fragmentCount(c.fragmenting);
       c.codes?.forEach(code => {
         code.ruleSets?.forEach(rs => {
           const valueArrayPos = rs.valueArrayPos;
@@ -438,7 +440,7 @@ export const validateCodingScheme = (
             );
           }
 
-          if (typeof valueArrayPos === 'number' && valueArrayPos < 0) {
+          if (typeof valueArrayPos === 'number' && (!Number.isInteger(valueArrayPos) || valueArrayPos < 0)) {
             pushRulesetValueArrayPosInvalid(
               c.alias || c.id,
               c.label || '',
@@ -490,10 +492,7 @@ export const validateCodingScheme = (
 
             const params = r.parameters ?? [];
 
-            if (
-              typeof r.fragment !== 'undefined' &&
-              (!c.fragmenting || r.fragment < -1 || !Number.isInteger(r.fragment))
-            ) {
+            if (!validFragment(r.fragment, count)) {
               pushRuleParameterInvalid(
                 c.alias || c.id,
                 c.label || '',
