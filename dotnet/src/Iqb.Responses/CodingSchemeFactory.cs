@@ -31,14 +31,14 @@ public static class CodingSchemeFactory
             foreach (var coding in variableCodings)
             {
                 if (coding.SourceType == "BASE_NO_VALUE" || graph.Any(node => node.Id == coding.Id)) continue;
-                var sources = coding.DeriveSources ?? [];
+                if (coding.DeriveSources is not { Count: > 0 } sources) continue;
                 var sourceNodes = sources.Select(source => graph.FirstOrDefault(node => node.Id == source)).ToList();
                 if (sourceNodes.Any(node => node is null)) continue;
                 var pages = sourceNodes.Select(node => node!.Page).Distinct(StringComparer.Ordinal).ToList();
                 graph.Add(new VariableGraphNode
                 {
                     Id = coding.Id,
-                    Level = sourceNodes.Count == 0 ? 1 : sourceNodes.Max(node => node!.Level) + 1,
+                    Level = sourceNodes.Max(node => node!.Level) + 1,
                     Sources = [.. sources],
                     Page = pages.Count == 1 ? pages[0] : string.Empty
                 });
@@ -47,11 +47,12 @@ public static class CodingSchemeFactory
             if (changed) continue;
             var ids = new HashSet<string>(variableCodings.Select(c => c.Id), StringComparer.Ordinal);
             if (ids.Count != variableCodings.Count) throw new InvalidOperationException("Duplicate variable IDs");
-            var references = variableCodings.Where(c => c.SourceType is not ("BASE" or "BASE_NO_VALUE"))
-                .SelectMany(c => c.DeriveSources ?? []).ToList();
+            var derived = variableCodings.Where(c => c.SourceType is not ("BASE" or "BASE_NO_VALUE")).ToList();
+            var references = derived.SelectMany(c => c.DeriveSources ?? []).ToList();
             var states = new HashSet<string>(variableCodings.Where(c => c.SourceType == "BASE_NO_VALUE")
                 .Select(c => c.Id), StringComparer.Ordinal);
-            var reason = references.Any(id => !ids.Contains(id)) ? "Missing source in the coding scheme" :
+            var missing = derived.Any(c => c.DeriveSources is not { Count: > 0 }) || references.Any(id => !ids.Contains(id));
+            var reason = missing ? "Missing source in the coding scheme" :
                 references.Any(states.Contains) ? "Source without a value in the coding scheme" :
                 "Circular dependency detected in the coding scheme";
             return (graph, new InvalidOperationException(reason));
@@ -187,8 +188,21 @@ public static class CodingSchemeFactory
             {
                 dependencies.Add(new VariableGraphNode { Id = coding.Id, Level = 0, Page = coding.Page ?? string.Empty });
             }
-            if (responses.Any(response => response.Id == coding.Id) || coding.SourceType == "BASE_NO_VALUE") continue;
-            var blocked = coding.SourceType != "BASE" && (globalError || resolved?.Contains(coding.Id) == false);
+            if (coding.SourceType == "BASE_NO_VALUE") continue;
+            var unresolved = resolved?.Contains(coding.Id) == false;
+            if (unresolved)
+            {
+                foreach (var response in responses.Where(r => r.Id == coding.Id &&
+                    r.Status is ResponseStatus.Unset or ResponseStatus.DerivePending or ResponseStatus.DeriveError
+                        or ResponseStatus.CodingIncomplete or ResponseStatus.ValueChanged))
+                {
+                    response.Status = ResponseStatus.DeriveError;
+                    response.Value = null;
+                    response.Code = response.Score = null;
+                }
+            }
+            if (responses.Any(response => response.Id == coding.Id)) continue;
+            var blocked = coding.SourceType != "BASE" && (globalError || unresolved);
             responses.Add(new Response
             {
                 Id = coding.Id,

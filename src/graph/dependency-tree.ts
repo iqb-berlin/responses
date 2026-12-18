@@ -47,7 +47,8 @@ export const buildDependencyGraph = (
       const existingNode = graph.find(node => node.id === vc.id);
 
       if (vc.sourceType !== 'BASE_NO_VALUE' && !existingNode) {
-        const deriveSources = vc.deriveSources ?? [];
+        const deriveSources = vc.deriveSources;
+        if (!deriveSources?.length) return false;
         let maxLevel = 0;
         let commonPage: string | null = null;
 
@@ -90,7 +91,7 @@ export const buildDependencyGraph = (
   if (byId.size !== variableCodings.length) throw new TypeError('Duplicate variable IDs');
   const derived = variableCodings.filter(c => c.sourceType !== 'BASE' && c.sourceType !== 'BASE_NO_VALUE');
   let error: Error;
-  if (derived.some(c => c.deriveSources?.some(id => !byId.has(id)))) {
+  if (derived.some(c => !c.deriveSources?.length || c.deriveSources.some(id => !byId.has(id)))) {
     error = new TypeError('Missing source in the coding scheme');
   } else if (derived.some(c => c.deriveSources?.some(id => byId.get(id)?.sourceType === 'BASE_NO_VALUE'))) {
     error = new TypeError('Source without a value in the coding scheme');

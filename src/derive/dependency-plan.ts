@@ -43,7 +43,16 @@ export function ensureResponsesExist(
     ...plan,
     varDependencies: [...plan.varDependencies]
   };
-  const updatedResponses = [...responses];
+  const updatedResponses = responses.map(response => {
+    if (!plan.unresolved?.has(response.id) ||
+        !['UNSET', 'DERIVE_PENDING', 'DERIVE_ERROR', 'CODING_INCOMPLETE', 'VALUE_CHANGED'].includes(response.status)) {
+      return response;
+    }
+    const blocked = { ...response, value: null, status: CODING_SCHEME_STATUS.DERIVE_ERROR };
+    delete blocked.code;
+    delete blocked.score;
+    return blocked;
+  });
 
   variableCodings.forEach(coding => {
     if (updatedPlan.globalDeriveError && coding.sourceType === 'BASE') {

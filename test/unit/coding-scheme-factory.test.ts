@@ -114,6 +114,28 @@ describe('CodingSchemeFactory', () => {
       if (kind === 'state') expect(result.some(r => r.id === 'other')).toBe(false);
     });
 
+    test.each(['COPY_VALUE', 'SUM_SCORE'] as const)('rejects empty %s sources even alongside another failure', type => {
+      const empty = { ...coding('empty'), sourceType: type };
+      expect(() => CodingSchemeFactory.getVariableDependencyTree([empty])).toThrow('Missing source');
+      const codings = [
+        coding('total', 'ok', 'empty'), empty, coding('base'), coding('ok', 'base'),
+        coding('missing', 'absent'), coding('pending', 'empty'), coding('manual', 'empty')
+      ];
+      const stale: Response = {
+        id: 'pending', value: 'A', status: 'CODING_INCOMPLETE', code: 9, score: 4
+      };
+      const manual: Response = { ...stale, id: 'manual', status: 'CODING_COMPLETE' };
+      const result = CodingSchemeFactory.code(
+        [stale, manual, { id: 'base', value: 'A', status: 'VALUE_CHANGED' }], codings
+      );
+      ['empty', 'missing', 'total', 'pending'].forEach(id => {
+        expect(result.find(r => r.id === id)).toEqual({ id, value: null, status: 'DERIVE_ERROR' });
+      });
+      expect(stale.score).toBe(4);
+      expect(result.find(r => r.id === 'ok')?.score).toBe(1);
+      expect(result.find(r => r.id === 'manual')).toEqual(manual);
+    });
+
     test('preserves supplied codes and scores alongside mixed dependency errors', () => {
       const codings = [
         coding('ok', 'base'), coding('base'), coding('self', 'self'), coding('missing', 'gone'),

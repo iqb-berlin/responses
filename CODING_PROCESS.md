@@ -372,7 +372,7 @@ const tree = CodingSchemeFactory.getVariableDependencyTree(variableCodings);
 
 Tree inspection throws if the graph is incomplete. Coding uses the resolved
 portion and reports a diagnostic through the optional error callback.
-A missing source ID or a reference to `BASE_NO_VALUE` blocks the affected
+An empty source list, missing source ID or reference to `BASE_NO_VALUE` blocks the affected
 branch even in an acyclic scheme. Independent branches retain their levels,
 source order and page assignments.
 

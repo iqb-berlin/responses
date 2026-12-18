@@ -363,6 +363,34 @@ public sealed class ReviewRegressionTests
         if (kind == "state") Assert.DoesNotContain(result, r => r.Id == "other");
     }
 
+    [Theory]
+    [InlineData("COPY_VALUE")]
+    [InlineData("SUM_SCORE")]
+    public void Empty_sources_block_only_the_affected_branches(string type)
+    {
+        var empty = Variable("empty");
+        empty.SourceType = type;
+        var error = Assert.Throws<InvalidOperationException>(() => CodingSchemeFactory.GetVariableDependencyTree([empty]));
+        Assert.Contains("Missing source", error.Message);
+        var stale = new Response { Id = "pending", Value = "A", Status = ResponseStatus.CodingIncomplete, Code = 9, Score = 4 };
+        var result = CodingSchemeFactory.Code(
+            [stale, new Response { Id = "base", Status = ResponseStatus.ValueChanged, Value = "A" },
+                new Response { Id = "manual", Status = ResponseStatus.CodingComplete, Code = 9, Score = 4 }],
+            [Variable("total", "ok", "empty"), empty, Variable("base"), Variable("ok", "base"),
+                Variable("missing", "absent"), Variable("pending", "empty"), Variable("manual", "empty")]);
+        foreach (var id in new[] { "empty", "missing", "total", "pending" })
+        {
+            var response = result.Single(r => r.Id == id);
+            Assert.Equal(ResponseStatus.DeriveError, response.Status);
+            Assert.Null(response.Value);
+            Assert.Null(response.Code);
+            Assert.Null(response.Score);
+        }
+        Assert.Equal(4d, stale.Score);
+        Assert.Equal(1d, result.Single(r => r.Id == "ok").Score);
+        Assert.Equal(4d, result.Single(r => r.Id == "manual").Score);
+    }
+
     [Fact]
     public void Mixed_dependency_errors_preserve_supplied_codes_and_scores()
     {
