@@ -1,29 +1,37 @@
 import { Response } from '@iqbspecs/response/response.interface.js';
 import { VariableCodingData } from '@iqbspecs/coding-scheme';
 import { CODING_SCHEME_STATUS } from '../constants.js';
-import type { VariableGraphNode } from '../graph/dependency-tree.js';
+import type { DependencyGraph, VariableGraphNode } from '../graph/dependency-tree.js';
 
 export type DependencyPlan = {
   varDependencies: VariableGraphNode[];
   globalDeriveError: boolean;
+  unresolved?: ReadonlySet<string>;
 };
 
 export function buildDependencyPlan(
   variableCodings: VariableCodingData[],
-  getVariableDependencyTree: (
-    variableCodings: VariableCodingData[]
-  ) => VariableGraphNode[],
+  buildGraph: (codings: VariableCodingData[]) => VariableGraphNode[] | DependencyGraph,
   options?: { onError?: (error: unknown) => void }
 ): DependencyPlan {
+  let result: DependencyGraph;
   try {
-    return {
-      varDependencies: getVariableDependencyTree(variableCodings),
-      globalDeriveError: false
-    };
+    // Existing callers can supply a builder returning just the ordered nodes.
+    const built = buildGraph(variableCodings);
+    result = Array.isArray(built) ? { graph: built } : built;
   } catch (error) {
     options?.onError?.(error);
     return { varDependencies: [], globalDeriveError: true };
   }
+  const plan: DependencyPlan = { varDependencies: result.graph, globalDeriveError: false };
+  if (result.error) {
+    options?.onError?.(result.error);
+    const resolved = new Set(result.graph.map(node => node.id));
+    plan.unresolved = new Set(variableCodings
+      .filter(c => c.sourceType !== 'BASE_NO_VALUE' && !resolved.has(c.id))
+      .map(c => c.id));
+  }
+  return plan;
 }
 
 export function ensureResponsesExist(
@@ -52,15 +60,12 @@ export function ensureResponsesExist(
     }
 
     if (coding.sourceType !== 'BASE_NO_VALUE') {
-      const status =
-        updatedPlan.globalDeriveError && coding.sourceType !== 'BASE' ?
-          CODING_SCHEME_STATUS.DERIVE_ERROR :
-          CODING_SCHEME_STATUS.UNSET;
-
+      const blocked = coding.sourceType !== 'BASE' &&
+        (updatedPlan.globalDeriveError || updatedPlan.unresolved?.has(coding.id));
       updatedResponses.push({
         id: coding.id,
         value: null,
-        status
+        status: blocked ? CODING_SCHEME_STATUS.DERIVE_ERROR : CODING_SCHEME_STATUS.UNSET
       });
     }
   });

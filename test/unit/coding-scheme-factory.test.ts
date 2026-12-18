@@ -6,7 +6,7 @@ import {
   VariableCodingData
 } from '@iqbspecs/coding-scheme';
 import { CodingFactory, CodingSchemeFactory } from '../../src';
-import { executeDependencyPlan } from '../../src/derive/dependency-plan';
+import { buildDependencyPlan, executeDependencyPlan } from '../../src/derive/dependency-plan';
 import { applyDerivationsAndCoding } from '../../src/derive/derivation-traversal';
 
 const solverRef = (name: string): string => `\${${name}}`;
@@ -65,6 +65,79 @@ describe('CodingSchemeFactory', () => {
 
       expect(() => CodingSchemeFactory.getVariableDependencyTree([a, b])
       ).toThrow(/Circular dependency/);
+    });
+  });
+
+  describe('partial dependency plans', () => {
+    const coding = (id: string, ...sources: string[]): VariableCodingData => ({
+      ...CodingFactory.createCodingVariable(id),
+      sourceType: (['BASE', 'COPY_VALUE', 'SUM_SCORE'] as const)[sources.length],
+      deriveSources: sources,
+      codes: [{
+        id: 1,
+        score: 1,
+        type: 'FULL_CREDIT',
+        ruleSets: [{
+          rules: [sources.length > 1 ?
+            { method: 'NUMERIC_MATCH', parameters: ['2'] } : { method: 'MATCH', parameters: ['A'] }]
+        }]
+      }]
+    });
+
+    test.each([
+      ['missing', 'Missing source'],
+      ['state', 'Source without a value'],
+      ['cycle', 'Circular dependency']
+    ])('codes independent branches despite a %s dependency', (kind, diagnostic) => {
+      const codings = [
+        coding('downstream', 'broken', 'ok'), coding('total', 'ok', 'answer'),
+        coding('ok', 'answer'), coding('answer'), coding('broken', 'other')
+      ];
+      if (kind === 'state') codings.push({ id: 'other', sourceType: 'BASE_NO_VALUE' });
+      if (kind === 'cycle') codings.push(coding('other', 'broken'));
+      expect(() => CodingSchemeFactory.getVariableDependencyTree(codings)).toThrow(diagnostic);
+      const errors: unknown[] = [];
+      const result = CodingSchemeFactory.code(
+        [{ id: 'answer', status: 'VALUE_CHANGED', value: 'A' }], codings, { onError: e => errors.push(e) }
+      );
+      expect(errors).toHaveLength(1);
+      expect(String(errors[0])).toContain(diagnostic);
+      expect(result.find(r => r.id === 'ok')).toMatchObject({
+        status: 'CODING_COMPLETE', value: 'A', code: 1, score: 1
+      });
+      expect(result.find(r => r.id === 'total')).toMatchObject({
+        status: 'CODING_COMPLETE', value: 2, code: 1, score: 1
+      });
+      ['broken', 'downstream'].forEach(id => {
+        expect(result.find(r => r.id === id)).toMatchObject({ status: 'DERIVE_ERROR', value: null });
+      });
+      if (kind === 'state') expect(result.some(r => r.id === 'other')).toBe(false);
+    });
+
+    test('preserves supplied codes and scores alongside mixed dependency errors', () => {
+      const codings = [
+        coding('ok', 'base'), coding('base'), coding('self', 'self'), coding('missing', 'gone'),
+        coding('manual', 'gone'), coding('disabled', 'state'), { id: 'state', sourceType: 'BASE_NO_VALUE' as const }
+      ];
+      const manual: Response = {
+        id: 'manual', status: 'CODING_COMPLETE', value: 'B', code: 7, score: 3
+      };
+      const result = CodingSchemeFactory.code([manual, { id: 'base', status: 'VALUE_CHANGED', value: 'A' }], codings);
+      expect(result.find(r => r.id === 'manual')).toEqual(manual);
+      expect(result.find(r => r.id === 'ok')?.code).toBe(1);
+      expect(result.filter(r => r.status === 'DERIVE_ERROR').map(r => r.id).sort())
+        .toEqual(['disabled', 'missing', 'self']);
+    });
+
+    test('accepts existing graph builders and falls back on unexpected builder errors', () => {
+      const codings = [coding('base')];
+      const plan = buildDependencyPlan(codings, CodingSchemeFactory.getVariableDependencyTree);
+      expect(plan.varDependencies).toEqual(CodingSchemeFactory.getVariableDependencyTree(codings));
+      expect(plan.globalDeriveError).toBe(false);
+      const onError = jest.fn();
+      const error = new Error('builder failed');
+      expect(buildDependencyPlan(codings, () => { throw error; }, { onError }).globalDeriveError).toBe(true);
+      expect(onError).toHaveBeenCalledWith(error);
     });
   });
 
