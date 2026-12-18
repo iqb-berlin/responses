@@ -321,6 +321,96 @@ public sealed class ReviewRegressionTests
     public void Variable_info_renders_a_list_only_when_multiple_is_explicitly_true(bool? multiple, string expected) =>
         Assert.Equal(expected, ToTextFactory.VarInfoAsText(new VariableInfo { Id = "v", Type = "STRING", Multiple = multiple })[0]);
 
+    private static VariableCodingData Variable(string id, params string[] sources)
+    {
+        var coding = Coding(sources.Length > 1
+            ? new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["2"] }
+            : new CodingRule { Method = "MATCH", Parameters = ["A"] });
+        coding.Id = coding.Alias = id;
+        coding.SourceType = sources.Length switch { 0 => "BASE", 1 => "COPY_VALUE", _ => "SUM_SCORE" };
+        coding.DeriveSources = [.. sources];
+        return coding;
+    }
+
+    [Theory]
+    [InlineData("missing", "Missing source")]
+    [InlineData("state", "Source without a value")]
+    [InlineData("cycle", "Circular dependency")]
+    public void Independent_branches_keep_their_codes(string kind, string diagnostic)
+    {
+        List<VariableCodingData> codings =
+        [
+            Variable("downstream", "broken", "ok"), Variable("total", "ok", "answer"),
+            Variable("ok", "answer"), Variable("answer"), Variable("broken", "other")
+        ];
+        if (kind == "state") codings.Add(new VariableCodingData { Id = "other", SourceType = "BASE_NO_VALUE" });
+        if (kind == "cycle") codings.Add(Variable("other", "broken"));
+        var error = Assert.Throws<InvalidOperationException>(() => CodingSchemeFactory.GetVariableDependencyTree(codings));
+        Assert.Contains(diagnostic, error.Message);
+        var errors = new List<Exception>();
+        var result = CodingSchemeFactory.Code(
+            [new Response { Id = "answer", Status = ResponseStatus.ValueChanged, Value = "A" }], codings, errors.Add);
+        Assert.Contains(diagnostic, Assert.Single(errors).Message);
+        foreach (var id in new[] { "ok", "total" })
+        {
+            var response = result.Single(r => r.Id == id);
+            Assert.Equal(ResponseStatus.CodingComplete, response.Status);
+            Assert.Equal(1d, response.Code);
+            Assert.Equal(1d, response.Score);
+        }
+        foreach (var id in new[] { "broken", "downstream" })
+            Assert.Equal(ResponseStatus.DeriveError, result.Single(r => r.Id == id).Status);
+        if (kind == "state") Assert.DoesNotContain(result, r => r.Id == "other");
+    }
+
+    [Theory]
+    [InlineData("COPY_VALUE")]
+    [InlineData("SUM_SCORE")]
+    public void Empty_sources_block_only_the_affected_branches(string type)
+    {
+        var empty = Variable("empty");
+        empty.SourceType = type;
+        var error = Assert.Throws<InvalidOperationException>(() => CodingSchemeFactory.GetVariableDependencyTree([empty]));
+        Assert.Contains("Missing source", error.Message);
+        var stale = new Response { Id = "pending", Value = "A", Status = ResponseStatus.CodingIncomplete, Code = 9, Score = 4 };
+        var result = CodingSchemeFactory.Code(
+            [stale, new Response { Id = "base", Status = ResponseStatus.ValueChanged, Value = "A" },
+                new Response { Id = "manual", Status = ResponseStatus.CodingComplete, Code = 9, Score = 4 }],
+            [Variable("total", "ok", "empty"), empty, Variable("base"), Variable("ok", "base"),
+                Variable("missing", "absent"), Variable("pending", "empty"), Variable("manual", "empty")]);
+        foreach (var id in new[] { "empty", "missing", "total", "pending" })
+        {
+            var response = result.Single(r => r.Id == id);
+            Assert.Equal(ResponseStatus.DeriveError, response.Status);
+            Assert.Null(response.Value);
+            Assert.Null(response.Code);
+            Assert.Null(response.Score);
+        }
+        Assert.Equal(4d, stale.Score);
+        Assert.Equal(1d, result.Single(r => r.Id == "ok").Score);
+        Assert.Equal(4d, result.Single(r => r.Id == "manual").Score);
+    }
+
+    [Fact]
+    public void Mixed_dependency_errors_preserve_supplied_codes_and_scores()
+    {
+        var manual = new Response { Id = "manual", Status = ResponseStatus.CodingComplete, Value = "B", Code = 7, Score = 3 };
+        var result = CodingSchemeFactory.Code(
+            [manual, new Response { Id = "base", Status = ResponseStatus.ValueChanged, Value = "A" }],
+            [
+                Variable("ok", "base"), Variable("base"), Variable("self", "self"), Variable("missing", "gone"),
+                Variable("manual", "gone"), Variable("disabled", "state"),
+                new VariableCodingData { Id = "state", SourceType = "BASE_NO_VALUE" }
+            ]);
+        var preserved = result.Single(r => r.Id == "manual");
+        Assert.Equal(ResponseStatus.CodingComplete, preserved.Status);
+        Assert.Equal(7d, preserved.Code);
+        Assert.Equal(3d, preserved.Score);
+        Assert.Equal(1d, result.Single(r => r.Id == "ok").Code);
+        Assert.Equal(new[] { "disabled", "missing", "self" },
+            result.Where(r => r.Status == ResponseStatus.DeriveError).Select(r => r.Id).OrderBy(id => id).ToArray());
+    }
+
     private static VariableCodingData Coding(CodingRule rule)
     {
         var coding = CodingFactory.CreateCodingVariable("v");

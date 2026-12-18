@@ -175,9 +175,9 @@ This diagram shows how data is transformed at each stage of the pipeline:
 - **Function**: `buildDependencyPlan()`
 - **Purpose**: Create an execution plan for derived variables
 - **Process**:
-  1. Build dependency graph using `getVariableDependencyTree()`
-  2. Topologically sort variables to ensure dependencies are processed first
-  3. Create execution plan with correct ordering
+  1. Start with the value-bearing base variables.
+  2. Add each derivation once its sources have been resolved.
+  3. If progress stops, retain the resolved nodes and mark new responses for blocked derivations as `DERIVE_ERROR`.
 
 ### 6. **DERIVATION Stage**
 - **Module**: `src/derive/derive-value.ts`
@@ -363,22 +363,18 @@ Given these variables:
 **Module**: `src/graph/dependency-tree.ts`
 
 ```typescript
-// Build dependency tree
-const tree = getVariableDependencyTree(variableCodings);
-
-// Each node contains:
-{
-  id: string,           // Variable ID
-  alias: string,        // Variable alias
-  sourceType: string,   // 'BASE' or derivation type
-  children: [],         // Variables that depend on this one
-  depth: number         // Depth in dependency tree
-}
+const tree = CodingSchemeFactory.getVariableDependencyTree(variableCodings);
+// Example node
+// { id: 'V3', level: 1, sources: ['V1', 'V2'], page: '' }
 ```
 
-### Circular Dependency Detection
+### Incomplete dependency graphs
 
-The system detects circular dependencies during graph construction and will report them as validation errors.
+Tree inspection throws if the graph is incomplete. Coding uses the resolved
+portion and reports a diagnostic through the optional error callback.
+An empty source list, missing source ID or reference to `BASE_NO_VALUE` blocks the affected
+branch even in an acyclic scheme. Independent branches retain their levels,
+source order and page assignments.
 
 ---
 

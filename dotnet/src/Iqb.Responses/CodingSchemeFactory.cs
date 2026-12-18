@@ -9,6 +9,14 @@ public static class CodingSchemeFactory
     /// <summary>Builds the ordered dependency graph for a coding scheme.</summary>
     public static List<VariableGraphNode> GetVariableDependencyTree(IReadOnlyList<VariableCodingData> variableCodings)
     {
+        var (nodes, error) = BuildDependencyGraph(variableCodings);
+        if (error is not null) throw error;
+        return nodes;
+    }
+
+    private static (List<VariableGraphNode>, InvalidOperationException?) BuildDependencyGraph(
+        IReadOnlyList<VariableCodingData> variableCodings)
+    {
         var graph = variableCodings.Where(coding => coding.SourceType == "BASE").Select(coding => new VariableGraphNode
         {
             Id = coding.Id,
@@ -23,22 +31,33 @@ public static class CodingSchemeFactory
             foreach (var coding in variableCodings)
             {
                 if (coding.SourceType == "BASE_NO_VALUE" || graph.Any(node => node.Id == coding.Id)) continue;
-                var sources = coding.DeriveSources ?? [];
+                if (coding.DeriveSources is not { Count: > 0 } sources) continue;
                 var sourceNodes = sources.Select(source => graph.FirstOrDefault(node => node.Id == source)).ToList();
                 if (sourceNodes.Any(node => node is null)) continue;
                 var pages = sourceNodes.Select(node => node!.Page).Distinct(StringComparer.Ordinal).ToList();
                 graph.Add(new VariableGraphNode
                 {
                     Id = coding.Id,
-                    Level = sourceNodes.Count == 0 ? 1 : sourceNodes.Max(node => node!.Level) + 1,
+                    Level = sourceNodes.Max(node => node!.Level) + 1,
                     Sources = [.. sources],
                     Page = pages.Count == 1 ? pages[0] : string.Empty
                 });
                 changed = true;
             }
-            if (!changed) throw new InvalidOperationException("Circular dependency detected in the coding scheme");
+            if (changed) continue;
+            var ids = new HashSet<string>(variableCodings.Select(c => c.Id), StringComparer.Ordinal);
+            if (ids.Count != variableCodings.Count) throw new InvalidOperationException("Duplicate variable IDs");
+            var derived = variableCodings.Where(c => c.SourceType is not ("BASE" or "BASE_NO_VALUE")).ToList();
+            var references = derived.SelectMany(c => c.DeriveSources ?? []).ToList();
+            var states = new HashSet<string>(variableCodings.Where(c => c.SourceType == "BASE_NO_VALUE")
+                .Select(c => c.Id), StringComparer.Ordinal);
+            var missing = derived.Any(c => c.DeriveSources is not { Count: > 0 }) || references.Any(id => !ids.Contains(id));
+            var reason = missing ? "Missing source in the coding scheme" :
+                references.Any(states.Contains) ? "Source without a value in the coding scheme" :
+                "Circular dependency detected in the coding scheme";
+            return (graph, new InvalidOperationException(reason));
         }
-        return graph;
+        return (graph, null);
     }
 
     /// <summary>Derives one response from its source responses.</summary>
@@ -82,9 +101,10 @@ public static class CodingSchemeFactory
 
             List<VariableGraphNode> dependencies;
             var globalError = false;
+            InvalidOperationException? issue = null;
             try
             {
-                dependencies = GetVariableDependencyTree(variableCodings);
+                (dependencies, issue) = BuildDependencyGraph(variableCodings);
             }
             catch (Exception error)
             {
@@ -92,7 +112,10 @@ public static class CodingSchemeFactory
                 dependencies = [];
                 globalError = true;
             }
-            EnsureResponses(responses, variableCodings, dependencies, globalError);
+            if (issue is not null) onError?.Invoke(issue);
+            var resolved = issue is null ? null :
+                new HashSet<string>(dependencies.Select(node => node.Id), StringComparer.Ordinal);
+            EnsureResponses(responses, variableCodings, dependencies, globalError, resolved);
             ApplyDerivationsAndCoding(responses, variableCodings, dependencies, onError);
             responses = RemoveShadowedBaseAliases(responses, variableCodings);
             responses = MapIdToAlias(responses, variableCodings);
@@ -156,7 +179,8 @@ public static class CodingSchemeFactory
         List<Response> responses,
         IReadOnlyList<VariableCodingData> codings,
         List<VariableGraphNode> dependencies,
-        bool globalError)
+        bool globalError,
+        HashSet<string>? resolved)
     {
         foreach (var coding in codings)
         {
@@ -164,12 +188,26 @@ public static class CodingSchemeFactory
             {
                 dependencies.Add(new VariableGraphNode { Id = coding.Id, Level = 0, Page = coding.Page ?? string.Empty });
             }
-            if (responses.Any(response => response.Id == coding.Id) || coding.SourceType == "BASE_NO_VALUE") continue;
+            if (coding.SourceType == "BASE_NO_VALUE") continue;
+            var unresolved = resolved?.Contains(coding.Id) == false;
+            if (unresolved)
+            {
+                foreach (var response in responses.Where(r => r.Id == coding.Id &&
+                    r.Status is ResponseStatus.Unset or ResponseStatus.DerivePending or ResponseStatus.DeriveError
+                        or ResponseStatus.CodingIncomplete or ResponseStatus.ValueChanged))
+                {
+                    response.Status = ResponseStatus.DeriveError;
+                    response.Value = null;
+                    response.Code = response.Score = null;
+                }
+            }
+            if (responses.Any(response => response.Id == coding.Id)) continue;
+            var blocked = coding.SourceType != "BASE" && (globalError || unresolved);
             responses.Add(new Response
             {
                 Id = coding.Id,
                 Value = null,
-                Status = globalError && coding.SourceType != "BASE" ? ResponseStatus.DeriveError : ResponseStatus.Unset
+                Status = blocked ? ResponseStatus.DeriveError : ResponseStatus.Unset
             });
         }
     }
