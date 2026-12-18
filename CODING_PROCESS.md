@@ -268,9 +268,12 @@ Scalars supply only position 0, even when fragmented. Missing positions cannot m
 Direct factory calls interpret legacy `-1` as `ANY`, just like the scheme loader.
 Use the loader before validating legacy input, since current numeric indices must be nonnegative integers.
 
-An absent fragment or unmatched optional capture cannot satisfy a rule. Other rules
-and fallback codes still apply. If a scalar yields no fragments at all, an indexed
-numeric rule retains the existing `CODING_ERROR` behavior for malformed input.
+A fragment reference must address a capture in the configured pattern. An invalid
+reference produces a breaking validation problem and `CODING_ERROR` before scoring.
+An unmatched optional capture cannot satisfy a rule. Other rules
+and fallback codes still apply. If the pattern matches neither a scalar nor any
+member of a nonempty list, an indexed numeric rule reports `CODING_ERROR`.
+Missing list positions still fail the rule set before fragment evaluation.
 
 ### Step 4: Rule Matching
 - **Module**: `src/rule-engine/rule-matcher.ts`

@@ -499,7 +499,7 @@ public sealed class PublicApiTests
         var result = CodingFactory.Code(new Response { Id = "x", Status = "VALUE_CHANGED", Value = "0" }, coding);
 
         Assert.Null(result.Code);
-        Assert.Equal(ResponseStatus.CodingIncomplete, result.Status);
+        Assert.Equal(ResponseStatus.CodingError, result.Status);
     }
 
     [Fact]
@@ -537,9 +537,9 @@ public sealed class PublicApiTests
             coding,
             error => reported = error);
 
-        Assert.Null(reported);
+        Assert.IsType<InvalidOperationException>(reported);
         Assert.Null(result.Code);
-        Assert.Equal(ResponseStatus.CodingIncomplete, result.Status);
+        Assert.Equal(ResponseStatus.CodingError, result.Status);
     }
 
     private static VariableCodingData Coding(string id, string sourceType, params string[] sources) => new()

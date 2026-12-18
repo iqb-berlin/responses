@@ -30,13 +30,15 @@ export function isMatchRuleSet(
     return false;
   }
 
-  // A scalar that could not be parsed at all (e.g. a malformed coordinate pair)
-  // must still report a numeric coding error instead of silently assigning a fallback.
-  const unparsedScalar = !isValueArray && Array.isArray(valueToCheck) && valueToCheck.length === 0;
+  // No match anywhere is different from a successful match whose optional
+  // group was not populated. A list wrapper must not unlock a fallback score.
+  const unparsed = Array.isArray(valueToCheck) && (isValueArray ?
+    valueToCheck.length > 0 && valueToCheck.every(item => Array.isArray(item) && !item.length) :
+    !valueToCheck.length);
   const evaluate = (value: TransformedResponseValueType, asArray: boolean) => {
     const matches = (rule: CodingRule) => {
-      if (unparsedScalar && (rule.fragment ?? -1) >= 0 && rule.method.startsWith('NUMERIC_')) {
-        throw new Error('No fragments found for a numeric rule on a scalar answer.');
+      if (unparsed && (rule.fragment ?? -1) >= 0 && rule.method.startsWith('NUMERIC_')) {
+        throw new Error('No fragments found for a numeric rule.');
       }
       return isMatchRule(value, rule, asArray, codingProcessing);
     };

@@ -5,6 +5,48 @@ import { CodingFactory, CodingSchemeFactory } from '../../src';
 import { isMatchRuleSet } from '../../src/rule-engine';
 
 describe('array references and rule operators', () => {
+  test.each([1, 0.5, -2, 'ANY'])('rejects invalid fragment %s before scoring a fallback or a derived code', index => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.fragmenting = 'cm (\\d+)';
+    coding.codes = [{
+      id: 1,
+      score: 1,
+      ruleSets: [{ rules: [{ method: 'NUMERIC_MATCH', parameters: ['5'], fragment: index as number }] }]
+    }, { id: 0, type: 'RESIDUAL_AUTO', score: 0 }];
+    const second = CodingFactory.createCodingVariable('q');
+    second.codes = [{ id: 1, score: 1, ruleSets: [{ rules: [{ method: 'MATCH', parameters: ['B'] }] }] }];
+    const derived: VariableCodingData = {
+      ...CodingFactory.createCodingVariable('d'),
+      sourceType: 'CONCAT_CODE',
+      deriveSources: ['v', 'q'],
+      codes: [{ id: 9, score: 4, ruleSets: [{ rules: [{ method: 'MATCH', parameters: ['0_1'] }] }] }]
+    };
+    expect(CodingSchemeFactory.validate([{ id: 'v', type: 'STRING' }], [coding])).toContainEqual(
+      expect.objectContaining({ type: 'RULE_PARAMETER_INVALID', breaking: true })
+    );
+    const result = CodingSchemeFactory.code([
+      { id: 'v', status: 'VALUE_CHANGED', value: 'cm 5' }, { id: 'q', status: 'VALUE_CHANGED', value: 'B' }
+    ], [coding, second, derived]);
+    expect(result.find(r => r.id === 'v')).toEqual({ id: 'v', status: 'CODING_ERROR', value: 'cm 5' });
+    expect(result.find(r => r.id === 'd')).toMatchObject({ status: 'CODING_ERROR' });
+    expect(result.find(r => r.id === 'd')?.score).toBeUndefined();
+  });
+
+  test('distinguishes an optional capture from an invalid group in text and lists', () => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.fragmenting = '^(?:cm)(?:\\((?<amount>\\d+)\\))?$';
+    coding.codes = [{
+      id: 1, ruleSets: [{ rules: [{ method: 'NUMERIC_MATCH', parameters: ['5'], fragment: 0 }] }]
+    }, { id: 0, type: 'RESIDUAL_AUTO', score: 0 }];
+    const code = (value: string | string[]) => CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
+    expect([code('cm'), code(['cm']), code('cm(5)'), code(['cm(5)'])].map(r => r.code)).toEqual([0, 0, 1, 1]);
+    expect(code('five centimeters').status).toBe('CODING_ERROR');
+    expect(code(['five centimeters']).status).toBe('CODING_ERROR');
+    expect(code(['five centimeters', 'cm(5)']).code).toBe(1);
+    coding.fragmenting = '^(?:cm)\\(\\d+\\)$';
+    expect(code(['cm(5)']).status).toBe('CODING_ERROR');
+  });
+
   const alternatives: CodingRule[] = [
     { method: 'MATCH', parameters: ['A'] },
     { method: 'MATCH', parameters: ['B'] }

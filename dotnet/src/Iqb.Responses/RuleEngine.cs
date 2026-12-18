@@ -22,15 +22,16 @@ internal static class RuleEngine
         {
             return false;
         }
-        // A completely unparsed scalar (e.g. a malformed coordinate pair) must not
-        // silently receive a fallback score when a numeric rule requires a fragment.
-        var unparsedScalar = !isValueArray && valueToCheck is ICollection<object?> { Count: 0 };
+        // A list wrapper must not unlock a fallback when no input matched the pattern.
+        var unparsed = valueToCheck is ICollection<object?> items && (isValueArray
+            ? items.Count > 0 && items.All(item => item is ICollection<object?> { Count: 0 })
+            : items.Count == 0);
         bool Evaluate(object? value, bool asArray)
         {
             bool Matches(CodingRule rule)
             {
-                if (unparsedScalar && rule.Fragment >= 0 && rule.Method.StartsWith("NUMERIC_", StringComparison.Ordinal))
-                    throw new InvalidOperationException("No fragments found for a numeric rule on a scalar answer.");
+                if (unparsed && rule.Fragment >= 0 && rule.Method.StartsWith("NUMERIC_", StringComparison.Ordinal))
+                    throw new InvalidOperationException("No fragments found for a numeric rule.");
                 return IsMatchRule(value, rule, asArray, codingProcessing);
             }
             return ruleSet.RuleOperatorAnd == true ? ruleSet.Rules.All(Matches) : ruleSet.Rules.Any(Matches);
