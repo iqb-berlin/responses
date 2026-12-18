@@ -3,6 +3,7 @@ import {
   RuleMethodParameterCount,
   VariableCodingData
 } from '@iqbspecs/coding-scheme';
+import { parseComparisonThreshold } from '../value-transform.js';
 import { VariableInfoInput } from '../variable-info.js';
 import { CodingSchemeProblem } from '../coding-interfaces.js';
 import { normalizeVariableInfoType } from '../normalize/variable-info-spelling.js';
@@ -539,23 +540,14 @@ export const validateCodingScheme = (
               });
             }
 
+            const isComparison = [
+              'NUMERIC_LESS_THAN', 'NUMERIC_MORE_THAN', 'NUMERIC_MAX', 'NUMERIC_MIN'
+            ].includes(r.method);
             if (
-              [
-                'NUMERIC_MATCH',
-                'NUMERIC_LESS_THAN',
-                'NUMERIC_MORE_THAN',
-                'NUMERIC_MAX',
-                'NUMERIC_MIN'
-              ].includes(r.method)
+              (isComparison && parseComparisonThreshold(params[0]) === null) ||
+              (r.method === 'NUMERIC_MATCH' && params.some(p => p.split(/\r?\n/).some(v => !isFiniteNumberString(v))))
             ) {
-              const values = params.flatMap(p => p.split(/\r?\n/));
-              if (values.some(v => !isFiniteNumberString(v))) {
-                pushRuleParameterInvalid(
-                  c.alias || c.id,
-                  c.label || '',
-                  getCodeRef(code)
-                );
-              }
+              pushRuleParameterInvalid(c.alias || c.id, c.label || '', getCodeRef(code));
             }
 
             if (

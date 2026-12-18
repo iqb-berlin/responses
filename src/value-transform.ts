@@ -48,6 +48,15 @@ export function transformString(
   return transformedString;
 }
 
+// Comparisons accept one complete decimal, including legacy .5 and exponent notation.
+export function parseComparisonThreshold(parameter?: string): number | null {
+  if (typeof parameter !== 'string') return null;
+  const normalized = parameter.trim().replace(',', '.');
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized)) return null;
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : null;
+}
+
 export function getValueAsNumber(
   value: ResponseValueSingleType
 ): number | null {

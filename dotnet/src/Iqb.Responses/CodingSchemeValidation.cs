@@ -164,7 +164,12 @@ internal static class CodingSchemeValidation
                     Add(problems, "RULE_REGEX_INVALID", true, id, label, code);
             }
         }
-        if (rule.Method is "NUMERIC_MATCH" or "NUMERIC_LESS_THAN" or "NUMERIC_MORE_THAN" or "NUMERIC_MAX" or "NUMERIC_MIN")
+        if (rule.Method is "NUMERIC_LESS_THAN" or "NUMERIC_MORE_THAN" or "NUMERIC_MAX" or "NUMERIC_MIN")
+        {
+            if (ValueTransforms.ParseComparisonThreshold(parameters[0]) is null)
+                Add(problems, "RULE_PARAMETER_INVALID", true, id, label, code);
+        }
+        if (rule.Method == "NUMERIC_MATCH")
         {
             if (parameters.SelectMany(SplitLines).Any(value => ValueTransforms.ParseFloatPrefix(value) is not { } number || !double.IsFinite(number)))
                 Add(problems, "RULE_PARAMETER_INVALID", true, id, label, code);
