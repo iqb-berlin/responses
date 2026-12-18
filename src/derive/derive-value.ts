@@ -169,7 +169,7 @@ const handleCopyValue = ({ coding, sourceResponses, subformSource }: DeriveConte
   const derivedValue = sourceResponses[0].value;
   return <Response>{
     id: coding.id,
-    value: derivedValue ? JSON.parse(JSON.stringify(derivedValue)) : null,
+    value: JSON.parse(JSON.stringify(derivedValue ?? null)),
     status: CODING_SCHEME_STATUS.VALUE_CHANGED,
     subform: subformSource
   };

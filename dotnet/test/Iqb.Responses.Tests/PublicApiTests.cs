@@ -6,6 +6,27 @@ namespace Iqb.Responses.Tests;
 
 public sealed class PublicApiTests
 {
+    [Theory]
+    [InlineData(0d, "NUMERIC_MATCH")]
+    [InlineData(false, "IS_FALSE")]
+    [InlineData("", "IS_EMPTY")]
+    [InlineData(null, "IS_NULL")]
+    public void Copy_preserves_the_original_value_through_coding(object? value, string method)
+    {
+        var source = Coding("base", "BASE");
+        source.SourceParameters = new VariableSourceParameters { Processing = ["TAKE_EMPTY_AS_VALID"] };
+        var copy = Coding("copy", "COPY_VALUE", "base");
+        var rule = new CodingRule { Method = method, Parameters = method == "NUMERIC_MATCH" ? ["0"] : [] };
+        copy.Codes = [new CodeData { Id = 1d, Score = 1, RuleSets = [new RuleSet { Rules = [rule] }] }];
+        var response = new Response { Id = "base", Status = ResponseStatus.ValueChanged, Value = value };
+        var result = CodingSchemeFactory.Code([response], [source, copy]).Single(r => r.Id == "copy");
+
+        Assert.Equal(value, result.Value);
+        Assert.Equal(ResponseStatus.CodingComplete, result.Status);
+        Assert.Equal(1d, result.Code);
+        Assert.Equal(1d, result.Score);
+    }
+
     [Fact]
     public void Validation_reports_source_and_identity_problems()
     {
