@@ -666,6 +666,43 @@ public sealed class PublicApiTests
         Assert.Equal(v1Text, ToTextFactory.VarInfoAsText(v2)[0]);
     }
 
+    [Theory]
+    [InlineData("string")]
+    [InlineData("INTEGER")]
+    [InlineData("NO_VALUE")]
+    public void Validation_reports_references_to_an_inactive_source_on_the_dependent(string type)
+    {
+        var info = Info("v", type);
+        var inactive = Coding("v", "BASE_NO_VALUE");
+        Assert.Empty(CodingSchemeFactory.Validate([info], [inactive]));
+        Assert.Contains(CodingSchemeFactory.Validate([], [inactive]),
+            p => p.Type == "SOURCE_MISSING" && p.VariableId == "v" && p.Breaking);
+        var copy = Coding("copy", "COPY_VALUE", "v");
+        var problem = Assert.Single(CodingSchemeFactory.Validate([info], [inactive, copy]), p => p.Breaking);
+        Assert.Equal("INVALID_SOURCE", problem.Type);
+        Assert.Equal("copy", problem.VariableId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Validation_accepts_only_the_legacy_negative_position(bool multiple)
+    {
+        var coding = Coding("v", "BASE");
+        var rule = new CodingRule { Method = "MATCH", Parameters = ["A"] };
+        var set = new RuleSet { ValueArrayPos = -1, Rules = [rule] };
+        coding.Codes = [new CodeData { Id = 1, RuleSets = [set] }];
+        var info = Info("v", "STRING", multiple);
+        Assert.Empty(CodingSchemeFactory.Validate([info], [coding]));
+        Assert.Equal(-1d, set.ValueArrayPos);
+        set.ValueArrayPos = -2;
+        Assert.Contains(CodingSchemeFactory.Validate([info], [coding]),
+            p => p.Type == "RULESET_VALUE_ARRAY_POS_INVALID" && p.Breaking);
+        set.ValueArrayPos = -1;
+        rule.Parameters = [];
+        Assert.Contains(CodingSchemeFactory.Validate([info], [coding]), p => p.Type == "RULE_PARAMETER_COUNT_MISMATCH");
+    }
+
     [Fact]
     public void Validation_reads_the_2x_spelling_of_base_variable_types()
     {

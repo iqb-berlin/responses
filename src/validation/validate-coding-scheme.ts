@@ -346,26 +346,8 @@ export const validateCodingScheme = (
   variableCodings.forEach(c => {
     const codingValueShape = getCodingValueShape(c);
 
-    if (c.sourceType === 'BASE') {
-      if (allBaseVariableInfoIds.indexOf(c.id) < 0) {
-        problems.push({
-          type: 'SOURCE_MISSING',
-          breaking: true,
-          variableId: c.alias || c.id,
-          variableLabel: c.label || ''
-        });
-      }
-    } else if (c.sourceType === 'BASE_NO_VALUE') {
-      const noValueVarInfo = baseVarById.get(c.id);
-      if (noValueVarInfo && normalizeVariableInfoType(noValueVarInfo.type) !== 'NO_VALUE') {
-        problems.push({
-          type: 'INVALID_SOURCE',
-          breaking: true,
-          variableId: c.alias || c.id,
-          variableLabel: c.label || ''
-        });
-      }
-      if (allBaseVariableInfoIds.indexOf(c.id) < 0) {
+    if (c.sourceType === 'BASE' || c.sourceType === 'BASE_NO_VALUE') {
+      if (!baseVarById.has(c.id)) {
         problems.push({
           type: 'SOURCE_MISSING',
           breaking: true,
@@ -410,6 +392,8 @@ export const validateCodingScheme = (
             variableId: c.alias || c.id,
             variableLabel: c.label || ''
           });
+        } else if (codingById.get(s)?.sourceType === 'BASE_NO_VALUE') {
+          pushInvalidSourceProblem(c.alias || c.id, c.label || '');
         }
       });
     } else {
@@ -425,7 +409,8 @@ export const validateCodingScheme = (
       const count = fragmentCount(c.fragmenting);
       c.codes?.forEach(code => {
         code.ruleSets?.forEach(rs => {
-          const valueArrayPos = rs.valueArrayPos;
+          // Legacy -1 is accepted by the evaluator even for scalar answers.
+          const valueArrayPos = rs.valueArrayPos === -1 ? undefined : rs.valueArrayPos;
           const isAllowedValueArrayPos =
             typeof valueArrayPos === 'undefined' ||
             typeof valueArrayPos === 'number' ||
