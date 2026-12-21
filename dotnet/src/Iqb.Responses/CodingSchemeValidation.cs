@@ -160,7 +160,10 @@ internal static class CodingSchemeValidation
             Add(problems, "RULE_PARAMETER_INVALID", true, id, label, code);
         if (rule.Method == "MATCH_REGEX")
         {
-            foreach (var pattern in parameters.SelectMany(SplitLines))
+            var patterns = parameters.SelectMany(SplitLines).ToArray();
+            if (patterns.Contains(string.Empty))
+                Add(problems, "RULE_PARAMETER_INVALID", false, id, label, code);
+            foreach (var pattern in patterns)
             {
                 var status = PortableRegex.Analyze(pattern);
                 if (status == PortableRegexStatus.Unsupported)

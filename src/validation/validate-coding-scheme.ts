@@ -51,11 +51,12 @@ export const validateCodingScheme = (
   const pushRuleParameterInvalid = (
     variableId: string,
     variableLabel: string,
-    code: string
+    code: string,
+    breaking = true
   ) => {
     problems.push({
       type: 'RULE_PARAMETER_INVALID',
-      breaking: true,
+      breaking,
       variableId,
       variableLabel,
       code
@@ -525,6 +526,9 @@ export const validateCodingScheme = (
 
             if (r.method === 'MATCH_REGEX') {
               const patterns = params.flatMap(p => p.split(/\r?\n/));
+              if (patterns.includes('')) {
+                pushRuleParameterInvalid(c.alias || c.id, c.label || '', getCodeRef(code), false);
+              }
               patterns.forEach(p => {
                 try {
                   // eslint-disable-next-line no-new
