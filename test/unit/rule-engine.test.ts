@@ -211,8 +211,7 @@ describe('rule-engine', () => {
         expected: true
       },
       {
-        title:
-          'numeric valueArrayPos out of range yields undefined and evaluates original array',
+        title: 'an absent position cannot match a different array member',
         valueToCheck: ['A'],
         isValueArray: true,
         ruleSet: {
@@ -220,7 +219,7 @@ describe('rule-engine', () => {
           ruleOperatorAnd: false,
           rules: [{ method: 'MATCH', parameters: ['A'] }]
         } as RuleSet,
-        expected: true
+        expected: false
       },
       {
         title: 'ANY_OPEN requires at least one array member to match all rules',

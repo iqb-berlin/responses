@@ -157,11 +157,12 @@ This diagram shows how data is transformed at each stage of the pipeline:
 - **Functions**:
   - `normalizeDisplayedToValueChanged()`
   - `normalizeNotReachedToValueChanged()`
-  - `markEmptyValuesInvalidForBaseUnlessAllowed()`
+  - `prepareChangedResponses()`
 - **Purpose**: Standardize response statuses based on variable configuration
 - **Transformations**:
   - `DISPLAYED` → `VALUE_CHANGED` (if `TAKE_DISPLAYED_AS_VALUE_CHANGED` is set)
   - `NOT_REACHED` → `VALUE_CHANGED` (if `TAKE_NOT_REACHED_AS_VALUE_CHANGED` is set)
+  - For a known variable with status `VALUE_CHANGED`, remove any previous code and score before recoding.
   - Empty values → `INVALID` (for BASE variables unless `TAKE_EMPTY_AS_VALID` is set)
 
 ### 4. **CONFLICT RESOLUTION Stage**
@@ -261,6 +262,23 @@ The rule-based coding process follows this decision flow:
      - Evaluate all rule sets for the code
      - If `ruleSetOperatorAnd` is true: ALL rule sets must match
      - If `ruleSetOperatorAnd` is false: ANY rule set must match
+
+A numeric `valueArrayPos` selects a zero-based list position after any
+`SORT_ARRAY` processing. Sorting leaves the returned response value unchanged.
+Scalars supply only position 0, even when fragmented. Missing positions cannot match.
+Direct factory calls interpret legacy `-1` as `ANY`, just like the scheme loader.
+Use the loader before validating legacy input, since current numeric indices must be nonnegative integers.
+
+A fragment reference must address a capture in the configured pattern. An invalid
+reference produces a breaking validation problem and `CODING_ERROR` before scoring.
+An unmatched optional capture cannot satisfy a rule. Other rules
+and fallback codes still apply. For lists, `LENGTH` and `SUM` evaluate the
+computed number directly, even when no member matches the pattern.
+For other rules, if the pattern matches neither a scalar nor any
+member of a nonempty list, an indexed numeric rule reports `CODING_ERROR`.
+At a fixed list position, only the selected member matters. If present but
+unmatched by the pattern, it yields the same numeric fragment error regardless
+of the other members. Missing positions still fail the rule set before fragment evaluation.
 
 ### Step 4: Rule Matching
 - **Module**: `src/rule-engine/rule-matcher.ts`

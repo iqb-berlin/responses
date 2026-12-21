@@ -17,6 +17,7 @@ import {
   isEmptyValue as isEmptyValueInternal,
   transformValue as transformValueInternal
 } from './value-transform.js';
+import { fragmentCount, validFragment } from './rule-engine/fragment-reference.js';
 import { isMatchRuleSet as isMatchRuleSetInternal } from './rule-engine.js';
 import { deepClone } from './utils/deep-clone.js';
 import { CODING_SCHEME_STATUS } from './constants.js';
@@ -84,6 +85,9 @@ export abstract class CodingFactory {
   ): Response {
     const newResponse: Response = deepClone(response);
 
+    delete newResponse.code;
+    delete newResponse.score;
+
     // Check if coding data exists
     if (!coding || (coding.codes?.length ?? 0) === 0) {
       newResponse.status = CODING_SCHEME_STATUS.NO_CODING;
@@ -97,6 +101,11 @@ export abstract class CodingFactory {
       const shouldSortArray =
         coding.processing?.includes('SORT_ARRAY') || false;
       const fragmentingPattern = coding.fragmenting || '';
+      const count = fragmentCount(fragmentingPattern);
+      const invalid = (set: RuleSet) => set.rules.some(rule => !validFragment(rule.fragment, count));
+      if (coding.codes?.some(code => code.ruleSets?.some(invalid))) {
+        throw new TypeError('Invalid fragment reference in coding rules.');
+      }
       valueToCheck = transformValueInternal(
         newResponse.value,
         fragmentingPattern,

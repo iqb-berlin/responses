@@ -57,9 +57,10 @@ internal static class CodingSchemeValidation
             var publicId = coding.PublicIdentifier;
             var label = coding.Label ?? string.Empty;
             ValidateSources(coding, publicId, label, baseById, baseIds, possibleSources, problems);
+            int? captureCount = 0;
             if (!string.IsNullOrEmpty(coding.Fragmenting))
             {
-                var fragmentStatus = PortableRegex.Analyze(coding.Fragmenting, allowNamedCaptures: true);
+                var fragmentStatus = PortableRegex.Analyze(coding.Fragmenting, out captureCount, allowNamedCaptures: true);
                 if (fragmentStatus == PortableRegexStatus.Unsupported)
                     Add(problems, "FRAGMENT_REGEX_UNSUPPORTED", true, publicId, label);
                 else if (fragmentStatus == PortableRegexStatus.Invalid)
@@ -73,7 +74,7 @@ internal static class CodingSchemeValidation
                     {
                         ValidateArrayPosition(ruleSet, shape, publicId, label, CodeRef(code), problems);
                         foreach (var rule in ruleSet.Rules)
-                            ValidateRule(coding, rule, shape, publicId, label, CodeRef(code), problems);
+                            ValidateRule(captureCount, rule, shape, publicId, label, CodeRef(code), problems);
                     }
             }
             else if (!copiedSources.Contains(coding.Id) && coding.SourceType != "BASE_NO_VALUE")
@@ -134,8 +135,13 @@ internal static class CodingSchemeValidation
             Add(problems, "RULESET_VALUE_ARRAY_POS_INVALID", true, id, label, code);
     }
 
+    // An unsupported or invalid pattern already has a diagnostic. Its capture count is unknown.
+    internal static bool ValidFragment(double? index, int? count) =>
+        index is null || (index >= -1 && index == Math.Truncate(index.Value) &&
+            (count is null || (count > 0 && index < count)));
+
     private static void ValidateRule(
-        VariableCodingData coding, CodingRule rule, ValueShape shape,
+        int? captureCount, CodingRule rule, ValueShape shape,
         string id, string label, string code, List<CodingSchemeProblem> problems)
     {
         var parameters = rule.Parameters ?? [];
@@ -147,8 +153,7 @@ internal static class CodingSchemeValidation
             Add(problems, "RULE_PARAMETER_COUNT_MISMATCH", true, id, label, code);
             return;
         }
-        if (rule.Fragment is not null && (string.IsNullOrEmpty(coding.Fragmenting) ||
-                                          rule.Fragment < -1 || rule.Fragment != Math.Truncate(rule.Fragment.Value)))
+        if (!ValidFragment(rule.Fragment, captureCount))
             Add(problems, "RULE_PARAMETER_INVALID", true, id, label, code);
         if ((NumericRules.Contains(rule.Method) || BooleanRules.Contains(rule.Method)) &&
             shape.Type is not ("unknown" or "numeric" or "boolean" or "string"))

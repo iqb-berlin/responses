@@ -83,6 +83,77 @@ public sealed class ReviewRegressionTests
     }
 
     [Fact]
+    public void Missing_group_in_a_shortened_pattern_blocks_the_fallback_and_its_derived_score()
+    {
+        var coding = Coding(new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["5"], Fragment = 1 });
+        coding.Fragmenting = @"cm (\d+)";
+        coding.Codes!.Add(new CodeData { Id = 0, Type = "RESIDUAL_AUTO", Score = 0 });
+        Assert.Contains(CodingSchemeFactory.Validate([new VariableInfo { Id = "v", Type = "STRING" }], [coding]),
+            problem => problem.Type == "RULE_PARAMETER_INVALID" && problem.Breaking);
+        AssertBlockedScore(coding, "cm 5");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Only_the_selected_position_determines_numeric_fragment_errors(int position)
+    {
+        var coding = Coding(new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["5"], Fragment = 0 });
+        coding.Fragmenting = @"^(\d+) cm$";
+        coding.Codes!.Add(new CodeData { Id = 0, Type = "RESIDUAL_AUTO", Score = 0 });
+        var set = coding.Codes[0].RuleSets![0];
+        set.ValueArrayPos = position;
+        foreach (var other in new[] { "x", "7 cm", "5 cm" })
+            AssertBlockedScore(coding, position == 0 ? new[] { "x", other } : new[] { other, "x" });
+        set.ValueArrayPos = "ANY_OPEN";
+        Assert.Equal(1d, Code(new[] { "x", "5 cm" }, coding).Code);
+    }
+
+    private static void AssertBlockedScore(VariableCodingData coding, object value)
+    {
+        var second = Coding(new CodingRule { Method = "MATCH", Parameters = ["B"] });
+        second.Id = second.Alias = "q";
+        var derived = Coding(new CodingRule { Method = "MATCH", Parameters = ["0_1"] });
+        derived.Id = derived.Alias = "d";
+        derived.SourceType = "CONCAT_CODE";
+        derived.DeriveSources = ["v", "q"];
+        derived.Codes![0].Score = 4;
+        var result = CodingSchemeFactory.Code(
+            [new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = value },
+                new Response { Id = "q", Status = ResponseStatus.ValueChanged, Value = "B" }],
+            [coding, second, derived]);
+        foreach (var id in new[] { "v", "d" })
+        {
+            var blocked = result.Single(r => r.Id == id);
+            Assert.Equal(ResponseStatus.CodingError, blocked.Status);
+            Assert.Null(blocked.Code);
+            Assert.Null(blocked.Score);
+        }
+    }
+
+    [Fact]
+    public void Optional_capture_and_invalid_group_are_distinct_for_text_and_lists()
+    {
+        var coding = Coding(new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["5"], Fragment = 0 });
+        coding.Fragmenting = @"^(?:cm)(?:\((?<amount>\d+)\))?$";
+        coding.Codes!.Add(new CodeData { Id = 0, Type = "RESIDUAL_AUTO", Score = 0 });
+        foreach (var text in new[] { "cm", "cm(5)" })
+        {
+            var expected = text == "cm" ? 0d : 1d;
+            Assert.Equal(expected, Code(text, coding).Code);
+            Assert.Equal(expected, Code(new[] { text }, coding).Code);
+        }
+        Assert.Equal(ResponseStatus.CodingError, Code("five centimeters", coding).Status);
+        Assert.Equal(ResponseStatus.CodingError, Code(new[] { "five centimeters" }, coding).Status);
+        Assert.Equal(1d, Code(new[] { "five centimeters", "cm(5)" }, coding).Code);
+        coding.Codes[0].RuleSets![0].ValueArrayPos = 1;
+        Assert.Equal(0d, Code(new[] { "bad", "cm" }, coding).Code);
+        coding.Codes[0].RuleSets![0].ValueArrayPos = null;
+        coding.Fragmenting = @"^(?:cm)\(\d+\)$";
+        Assert.Equal(ResponseStatus.CodingError, Code(new[] { "cm(5)" }, coding).Status);
+    }
+
+    [Fact]
     public void Captured_empty_strings_remain_distinct_from_absent_groups()
     {
         var coding = Coding(new CodingRule { Method = "IS_EMPTY", Fragment = 0 });
@@ -128,15 +199,15 @@ public sealed class ReviewRegressionTests
     }
 
     [Theory]
-    [InlineData("IS_EMPTY", null, "CODING_INCOMPLETE")]
-    [InlineData("IS_NULL", null, "CODING_INCOMPLETE")]
-    [InlineData("MATCH_REGEX", "^undefined$", "CODING_COMPLETE")]
-    [InlineData("NUMERIC_MATCH", "0", "CODING_ERROR")]
-    public void Optional_capture_preserves_an_absent_fragment(string method, string? parameter, string expectedStatus)
+    [InlineData("IS_EMPTY", null)]
+    [InlineData("IS_NULL", null)]
+    [InlineData("MATCH_REGEX", "^undefined$")]
+    [InlineData("NUMERIC_MATCH", "0")]
+    public void Absent_optional_capture_does_not_match(string method, string? parameter)
     {
         var coding = Coding(new CodingRule { Method = method, Fragment = 0, Parameters = parameter is null ? [] : [parameter] });
         coding.Fragmenting = "(a)?(b)";
-        Assert.Equal(expectedStatus, Code("b", coding).Status);
+        Assert.Equal(ResponseStatus.CodingIncomplete, Code("b", coding).Status);
     }
 
     [Theory]
@@ -269,14 +340,14 @@ public sealed class ReviewRegressionTests
     }
 
     [Theory]
-    [InlineData("IS_EMPTY", null, "CODING_INCOMPLETE")]
-    [InlineData("MATCH_REGEX", "^undefined$", "CODING_COMPLETE")]
-    [InlineData("NUMERIC_MATCH", "0", "CODING_ERROR")]
-    public void Missing_fragments_in_array_members_keep_undefined_semantics(string method, string? parameter, string expectedStatus)
+    [InlineData("IS_EMPTY", null)]
+    [InlineData("MATCH_REGEX", "^undefined$")]
+    [InlineData("NUMERIC_MATCH", "0")]
+    public void Out_of_range_fragment_in_array_members_is_a_coding_error(string method, string? parameter)
     {
         var coding = Coding(new CodingRule { Method = method, Fragment = 2, Parameters = parameter is null ? [] : [parameter] });
         coding.Fragmenting = "(.)";
-        Assert.Equal(expectedStatus, Code(new List<object?> { "a", "b" }, coding).Status);
+        Assert.Equal(ResponseStatus.CodingError, Code(new List<object?> { "a", "b" }, coding).Status);
     }
 
     [Theory]

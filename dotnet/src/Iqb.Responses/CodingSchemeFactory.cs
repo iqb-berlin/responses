@@ -168,8 +168,11 @@ public static class CodingSchemeFactory
             if (coding.SourceType == "BASE" && response.Status == ResponseStatus.NotReached &&
                 coding.SourceParameters?.Processing?.Contains("TAKE_NOT_REACHED_AS_VALUE_CHANGED") == true)
                 response.Status = ResponseStatus.ValueChanged;
-            if (coding.SourceType == "BASE" && response.Status == ResponseStatus.ValueChanged &&
-                ValueTransforms.IsEmptyValue(response.Value) &&
+            if (response.Status != ResponseStatus.ValueChanged) continue;
+            // Empty or uncoded answers can bypass CodingFactory.Code entirely.
+            response.Code = null;
+            response.Score = null;
+            if (coding.SourceType == "BASE" && ValueTransforms.IsEmptyValue(response.Value) &&
                 coding.SourceParameters?.Processing?.Contains("TAKE_EMPTY_AS_VALID") != true)
                 response.Status = ResponseStatus.Invalid;
         }

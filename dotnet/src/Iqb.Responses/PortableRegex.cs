@@ -17,11 +17,16 @@ internal static class PortableRegex
     private const string Word = "A-Za-z0-9_";
     private const string NonWord = @"\u0000-\u002f\u003a-\u0040\u005b-\u005e\u0060\u007b-\uffff";
 
-    public static PortableRegexStatus Analyze(string pattern, bool allowNamedCaptures = false)
+    public static PortableRegexStatus Analyze(string pattern, bool allowNamedCaptures = false) =>
+        Analyze(pattern, out _, allowNamedCaptures);
+
+    public static PortableRegexStatus Analyze(string pattern, out int? captureCount, bool allowNamedCaptures)
     {
+        captureCount = null;
         try
         {
-            _ = new Regex(Translate(pattern, false, allowNamedCaptures), Options, Timeout);
+            var regex = new Regex(Translate(pattern, false, allowNamedCaptures), Options, Timeout);
+            captureCount = regex.GetGroupNumbers().Length - 1;
             return PortableRegexStatus.Portable;
         }
         catch (NotSupportedException)

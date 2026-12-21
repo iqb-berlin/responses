@@ -194,12 +194,15 @@ internal static partial class ValueTransforms
         return value;
     }
 
-    public static object? TransformValue(object? value, string fragmenting, bool sortArray)
-    {
-        Regex? regex = string.IsNullOrEmpty(fragmenting)
-            ? null
-            : PortableRegex.Create(fragmenting, ignoreCase: false, allowNamedCaptures: true);
+    public static Regex? FragmentRegex(string? fragmenting) => string.IsNullOrEmpty(fragmenting)
+        ? null
+        : PortableRegex.Create(fragmenting, ignoreCase: false, allowNamedCaptures: true);
 
+    public static object? TransformValue(object? value, string fragmenting, bool sortArray) =>
+        TransformValue(value, FragmentRegex(fragmenting), sortArray);
+
+    public static object? TransformValue(object? value, Regex? regex, bool sortArray)
+    {
         if (value is IEnumerable<object?> sequence)
         {
             var values = sequence.ToList();
