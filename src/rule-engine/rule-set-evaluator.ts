@@ -32,9 +32,9 @@ export function isMatchRuleSet(
 
   // Check only the addressed input. An empty fragment list means no match,
   // unlike a matched pattern with an absent optional capture.
-  const fixedMember = isValueArray && typeof position === 'number';
-  const input = fixedMember ? valueMemberToCheck : valueToCheck;
-  const unparsed = Array.isArray(input) && (isValueArray && !fixedMember ?
+  const hasMember = valueMemberToCheck !== undefined;
+  const input = hasMember ? valueMemberToCheck : valueToCheck;
+  const unparsed = Array.isArray(input) && (isValueArray && !hasMember ?
     input.length > 0 && input.every(item => Array.isArray(item) && !item.length) :
     !input.length);
   const evaluate = (value: TransformedResponseValueType, asArray: boolean) => {
@@ -47,7 +47,7 @@ export function isMatchRuleSet(
     return ruleSet.ruleOperatorAnd ? ruleSet.rules.every(matches) : ruleSet.rules.some(matches);
   };
 
-  if (valueMemberToCheck !== undefined) return evaluate(valueMemberToCheck, false);
+  if (hasMember) return evaluate(valueMemberToCheck, false);
   if (!evaluate(valueToCheck, isValueArray)) return false;
   if (isValueArray && Array.isArray(valueToCheck)) {
     if (position === 'ANY_OPEN' && valueToCheck.length > 0) {

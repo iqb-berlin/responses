@@ -55,6 +55,22 @@ describe('array references and rule operators', () => {
     expect(CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value: ['x', '5 cm'] }, coding).code).toBe(1);
   });
 
+  test.each([
+    ['LENGTH', '2'], ['SUM', '0']
+  ] as const)('%s uses the aggregate even when no member matches the pattern', (valueArrayPos, expected) => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.fragmenting = '^(\\d+) cm$';
+    const rule: CodingRule = { method: 'NUMERIC_MATCH', parameters: [expected], fragment: 0 };
+    coding.codes = [
+      { id: 1, score: 1, ruleSets: [{ valueArrayPos, rules: [rule] }] },
+      { id: 0, score: 0, type: 'RESIDUAL_AUTO' }
+    ];
+    const code = () => CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value: ['x', 'y'] }, coding);
+    expect(code()).toMatchObject({ status: 'CODING_COMPLETE', code: 1, score: 1 });
+    rule.parameters = ['99'];
+    expect(code()).toMatchObject({ status: 'CODING_COMPLETE', code: 0, score: 0 });
+  });
+
   test('distinguishes an optional capture from an invalid group in text and lists', () => {
     const coding = CodingFactory.createCodingVariable('v');
     coding.fragmenting = '^(?:cm)(?:\\((?<amount>\\d+)\\))?$';

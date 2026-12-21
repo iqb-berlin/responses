@@ -263,7 +263,8 @@ The rule-based coding process follows this decision flow:
      - If `ruleSetOperatorAnd` is true: ALL rule sets must match
      - If `ruleSetOperatorAnd` is false: ANY rule set must match
 
-A numeric `valueArrayPos` selects a zero-based position in the original response.
+A numeric `valueArrayPos` selects a zero-based list position after any
+`SORT_ARRAY` processing. Sorting leaves the returned response value unchanged.
 Scalars supply only position 0, even when fragmented. Missing positions cannot match.
 Direct factory calls interpret legacy `-1` as `ANY`, just like the scheme loader.
 Use the loader before validating legacy input, since current numeric indices must be nonnegative integers.
@@ -271,7 +272,9 @@ Use the loader before validating legacy input, since current numeric indices mus
 A fragment reference must address a capture in the configured pattern. An invalid
 reference produces a breaking validation problem and `CODING_ERROR` before scoring.
 An unmatched optional capture cannot satisfy a rule. Other rules
-and fallback codes still apply. If the pattern matches neither a scalar nor any
+and fallback codes still apply. For lists, `LENGTH` and `SUM` evaluate the
+computed number directly, even when no member matches the pattern.
+For other rules, if the pattern matches neither a scalar nor any
 member of a nonempty list, an indexed numeric rule reports `CODING_ERROR`.
 At a fixed list position, only the selected member matters. If present but
 unmatched by the pattern, it yields the same numeric fragment error regardless

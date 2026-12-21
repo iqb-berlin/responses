@@ -30,6 +30,30 @@ public sealed class ArrayRuleOperatorTests
         Assert.Equal(expected, result.Score);
     }
 
+    [Theory]
+    [InlineData("LENGTH", "2")]
+    [InlineData("SUM", "0")]
+    public void Aggregates_work_even_when_no_member_matches_the_pattern(string position, string expected)
+    {
+        var coding = CodingFactory.CreateCodingVariable("v");
+        coding.Fragmenting = @"^(\d+) cm$";
+        var rule = new CodingRule { Method = "NUMERIC_MATCH", Parameters = [expected], Fragment = 0 };
+        coding.Codes = [
+            new CodeData { Id = 1d, Score = 1, RuleSets = [new RuleSet { ValueArrayPos = position, Rules = [rule] }] },
+            new CodeData { Id = 0d, Score = 0, Type = "RESIDUAL_AUTO" }
+        ];
+        var response = new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = new[] { "x", "y" } };
+        var match = CodingFactory.Code(response, coding);
+        Assert.Equal(ResponseStatus.CodingComplete, match.Status);
+        Assert.Equal(1d, match.Code);
+        Assert.Equal(1d, match.Score);
+        rule.Parameters = ["99"];
+        var fallback = CodingFactory.Code(response, coding);
+        Assert.Equal(ResponseStatus.CodingComplete, fallback.Status);
+        Assert.Equal(0d, fallback.Code);
+        Assert.Equal(0d, fallback.Score);
+    }
+
     [Fact]
     public void Only_position_zero_can_address_a_scalar_even_after_fragmentation()
     {
