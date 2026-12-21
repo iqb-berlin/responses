@@ -1,7 +1,7 @@
 import { Response } from '@iqbspecs/response/response.interface';
-import { VariableCodingData } from '@iqbspecs/coding-scheme';
+import { CodingRule, VariableCodingData } from '@iqbspecs/coding-scheme';
 import { deriveValue } from '../../src/derive/derive-value';
-import { CodingFactory } from '../../src';
+import { CodingFactory, CodingSchemeFactory } from '../../src';
 
 const solverRef = (name: string): string => `\${${name}}`;
 const solverFragmentRef = (name: string, index: number): string => `\${${name}[${index}]}`;
@@ -217,6 +217,33 @@ describe('deriveValue', () => {
     const result = deriveValue([coding], coding, [r1, r2]);
     expect(result.status).toBe('VALUE_CHANGED');
     expect(result.value).toBe(2);
+  });
+
+  test.each<[Response['value'], CodingRule]>([
+    [0, { method: 'NUMERIC_MATCH', parameters: ['0'] }],
+    [false, { method: 'IS_FALSE' }],
+    ['', { method: 'IS_EMPTY' }],
+    [null, { method: 'IS_NULL' }]
+  ])('COPY_VALUE preserves %j through derivation and coding', (value, rule) => {
+    const source = CodingFactory.createCodingVariable('base');
+    source.sourceParameters = { processing: ['TAKE_EMPTY_AS_VALID'] };
+    const copy: VariableCodingData = {
+      ...CodingFactory.createCodingVariable('copy'),
+      sourceType: 'COPY_VALUE',
+      deriveSources: ['base'],
+      codes: [{
+        id: 1,
+        score: 1,
+        type: 'FULL_CREDIT',
+        ruleSets: [{ rules: [rule] }]
+      }]
+    };
+    const answers = CodingSchemeFactory.code(
+      [{ id: 'base', status: 'VALUE_CHANGED', value }], [source, copy]
+    );
+    expect(answers.find(r => r.id === 'copy')).toMatchObject({
+      value, status: 'CODING_COMPLETE', code: 1, score: 1
+    });
   });
 
   test('COPY_VALUE deep clones object value', () => {

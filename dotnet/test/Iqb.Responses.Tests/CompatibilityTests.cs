@@ -630,7 +630,7 @@ public sealed class CompatibilityTests
         var copy = Coding("c", "COPY_VALUE", "a");
         Assert.Equal(ResponseStatus.DerivePending, CodingSchemeFactory.DeriveValue([], copy,
             [Response("a", ResponseStatus.DerivePending)]).Status);
-        Assert.Null(CodingSchemeFactory.DeriveValue([], copy, [Response("a", ResponseStatus.ValueChanged, 0d)]).Value);
+        Assert.Equal(0d, CodingSchemeFactory.DeriveValue([], copy, [Response("a", ResponseStatus.ValueChanged, 0d)]).Value);
 
         var unknown = Coding("u", "UNKNOWN", "a");
         Assert.Equal(ResponseStatus.DeriveError, CodingSchemeFactory.DeriveValue([], unknown,

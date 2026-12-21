@@ -171,7 +171,7 @@ internal static class Derivation
             return NewResponse(coding, ResponseStatus.DerivePending, subform);
         }
         if (responses.Count == 0) return Error(coding, subform);
-        var value = IsTruthy(responses[0].Value) ? IqbJson.Clone(responses[0]).Value : null;
+        var value = IqbJson.Clone(responses[0]).Value;
         return NewResponse(coding, ResponseStatus.ValueChanged, subform, value);
     }
 
@@ -393,15 +393,6 @@ internal static class Derivation
     private static bool IsSolverEmpty(object? value) => value is null || value is string text && EcmaScript.IsWhiteSpaceOnly(text);
     private static bool HasSourceProcessing(VariableCodingData coding, string processing) =>
         coding.SourceParameters?.Processing?.Contains(processing) == true;
-
-    private static bool IsTruthy(object? value) => value switch
-    {
-        null => false,
-        bool flag => flag,
-        double number => number != 0 && !double.IsNaN(number),
-        string text => text.Length > 0,
-        _ => true
-    };
 
     private static Response Error(VariableCodingData coding, string? subform) =>
         NewResponse(coding, ResponseStatus.DeriveError, subform);
