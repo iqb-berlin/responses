@@ -56,7 +56,7 @@ internal static class CodingSchemeValidation
         {
             var publicId = coding.PublicIdentifier;
             var label = coding.Label ?? string.Empty;
-            ValidateSources(coding, publicId, label, baseById, baseIds, possibleSources, problems);
+            ValidateSources(coding, publicId, label, codingById, baseIds, possibleSources, problems);
             int? captureCount = 0;
             if (!string.IsNullOrEmpty(coding.Fragmenting))
             {
@@ -87,18 +87,11 @@ internal static class CodingSchemeValidation
 
     private static void ValidateSources(
         VariableCodingData coding, string publicId, string label,
-        IReadOnlyDictionary<string, VariableInfo> baseById, HashSet<string> baseIds,
+        IReadOnlyDictionary<string, VariableCodingData> codingById, HashSet<string> baseIds,
         HashSet<string> possibleSources, List<CodingSchemeProblem> problems)
     {
-        if (coding.SourceType == "BASE")
+        if (coding.SourceType is "BASE" or "BASE_NO_VALUE")
         {
-            if (!baseIds.Contains(coding.Id)) Add(problems, "SOURCE_MISSING", true, publicId, label);
-            return;
-        }
-        if (coding.SourceType == "BASE_NO_VALUE")
-        {
-            if (baseById.TryGetValue(coding.Id, out var info) && VariableInfoSpelling.NormalizeType(info.Type) != "NO_VALUE")
-                Add(problems, "INVALID_SOURCE", true, publicId, label);
             if (!baseIds.Contains(coding.Id)) Add(problems, "SOURCE_MISSING", true, publicId, label);
             return;
         }
@@ -115,8 +108,13 @@ internal static class CodingSchemeValidation
                 Add(problems, "VALUE_COPY_NOT_FROM_BASE", false, publicId, label);
         }
         else if (sources.Count == 1) Add(problems, "ONLY_ONE_SOURCE", false, publicId, label);
-        foreach (var source in sources.Where(source => !possibleSources.Contains(source)))
-            Add(problems, "SOURCE_MISSING", true, publicId, label);
+        foreach (var source in sources)
+        {
+            if (!possibleSources.Contains(source))
+                Add(problems, "SOURCE_MISSING", true, publicId, label);
+            else if (codingById.TryGetValue(source, out var referenced) && referenced.SourceType == "BASE_NO_VALUE")
+                Add(problems, "INVALID_SOURCE", true, publicId, label);
+        }
     }
 
     private static void ValidateArrayPosition(
@@ -124,6 +122,7 @@ internal static class CodingSchemeValidation
         List<CodingSchemeProblem> problems)
     {
         var position = ruleSet.ValueArrayPos;
+        if (position is -1d) return; // Legacy sentinel accepted even for scalar answers.
         var allowed = position is null || position is double || position is string text &&
             text is "ANY" or "ANY_OPEN" or "SUM" or "LENGTH";
         if (!allowed) Add(problems, "RULESET_VALUE_ARRAY_POS_INVALID", true, id, label, code);

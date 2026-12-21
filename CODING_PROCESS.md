@@ -267,7 +267,8 @@ A numeric `valueArrayPos` selects a zero-based list position after any
 `SORT_ARRAY` processing. Sorting leaves the returned response value unchanged.
 Scalars supply only position 0, even when fragmented. Missing positions cannot match.
 Direct factory calls interpret legacy `-1` as `ANY`, just like the scheme loader.
-Use the loader before validating legacy input, since current numeric indices must be nonnegative integers.
+Validation accepts this legacy sentinel without changing the saved scheme.
+All other numeric positions must be nonnegative integers.
 
 A fragment reference must address a capture in the configured pattern. An invalid
 reference produces a breaking validation problem and `CODING_ERROR` before scoring.

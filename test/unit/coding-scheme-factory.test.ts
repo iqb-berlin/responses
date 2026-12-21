@@ -528,19 +528,34 @@ describe('CodingSchemeFactory', () => {
       ).toBe(false);
     });
 
-    test('detects INVALID_SOURCE if BASE_NO_VALUE variable points to VarInfo not of type no-value', () => {
-      const coding: VariableCodingData = {
-        ...CodingFactory.createCodingVariable('v1'),
-        sourceType: 'BASE_NO_VALUE'
-      } as VariableCodingData;
-      const baseVars: VariableInfo[] = [
-        { id: 'v1', type: 'string' }
-      ] as unknown as VariableInfo[];
+    test.each(['string', 'INTEGER', 'NO_VALUE'] as const)('checks references to inactive %s sources', type => {
+      const base = CodingFactory.createBaseCodingVariable('v', 'BASE_NO_VALUE');
+      const info = [{ id: 'v', type }];
+      expect(CodingSchemeFactory.validate(info, [base])).toEqual([]);
+      expect(CodingSchemeFactory.validate([], [base])).toContainEqual(
+        expect.objectContaining({ type: 'SOURCE_MISSING', variableId: 'v', breaking: true })
+      );
+      const copy: VariableCodingData = {
+        ...CodingFactory.createCodingVariable('copy'), sourceType: 'COPY_VALUE', deriveSources: ['v']
+      };
+      const problems = CodingSchemeFactory.validate(info, [base, copy]).filter(p => p.breaking);
+      expect(problems).toEqual([expect.objectContaining({ type: 'INVALID_SOURCE', variableId: 'copy' })]);
+    });
 
-      const problems = CodingSchemeFactory.validate(baseVars, [coding]);
-      expect(
-        problems.some(p => p.type === 'INVALID_SOURCE' && p.breaking)
-      ).toBe(true);
+    test.each([true, false])('accepts only the legacy negative position -1 (multiple=%s)', multiple => {
+      const coding = CodingFactory.createCodingVariable('v');
+      const set = { valueArrayPos: -1, rules: [{ method: 'MATCH' as const, parameters: ['A'] }] };
+      coding.codes = [{ id: 1, ruleSets: [set] }];
+      const validate = () => CodingSchemeFactory.validate([{ id: 'v', type: 'STRING', multiple }], [coding]);
+      expect(validate()).toEqual([]);
+      expect(set.valueArrayPos).toBe(-1);
+      set.valueArrayPos = -2;
+      expect(validate()).toContainEqual(
+        expect.objectContaining({ type: 'RULESET_VALUE_ARRAY_POS_INVALID', breaking: true })
+      );
+      set.valueArrayPos = -1;
+      set.rules[0].parameters = [];
+      expect(validate()).toContainEqual(expect.objectContaining({ type: 'RULE_PARAMETER_COUNT_MISMATCH' }));
     });
 
     describe('base variables in VariableInfo 2.x spelling', () => {
