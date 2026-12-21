@@ -1459,6 +1459,34 @@ describe('CodingSchemeFactory', () => {
   });
 
   describe('code', () => {
+    test.each(['CODING_ERROR', 'DERIVE_ERROR'] as const)(
+      'drops stale results when a source propagates %s to a recalculated concatenation', status => {
+        const derived: VariableCodingData = {
+          ...CodingFactory.createCodingVariable('d'),
+          sourceType: 'CONCAT_CODE',
+          deriveSources: ['v', 'q'],
+          codes: [{ id: 9, score: 4, ruleSets: [{ rules: [{ method: 'MATCH', parameters: ['0_1'] }] }] }]
+        };
+        const sources: Response[] = [
+          { id: 'v', status, value: null },
+          {
+            id: 'q', status: 'CODING_COMPLETE', value: 'B', code: 1, score: 1
+          }
+        ];
+        const codings = [CodingFactory.createCodingVariable('v'), CodingFactory.createCodingVariable('q'), derived];
+        const evaluate = (...previous: Response[]) => CodingSchemeFactory.code([...sources, ...previous], codings)
+          .find(r => r.id === 'd');
+        const stale: Response = {
+          id: 'd', status: 'CODING_INCOMPLETE', value: '0_1', code: 9, score: 4
+        };
+        const complete: Response = { ...stale, status: 'CODING_COMPLETE' };
+        expect(evaluate(complete)).toEqual(complete);
+        expect(evaluate()).toEqual({ id: 'd', status, value: null });
+        expect(evaluate(stale)).toStrictEqual(evaluate());
+        expect(stale.score).toBe(4);
+      }
+    );
+
     test('does not score displayed empty responses as NUMERIC_MATCH zero', () => {
       const source = CodingFactory.createCodingVariable('v1');
       source.sourceParameters = {
@@ -2244,13 +2272,16 @@ describe('CodingSchemeFactory', () => {
             id: 'base1',
             value: circularValue as never,
             status: 'VALUE_CHANGED'
-          } as Response
+          } as Response,
+          {
+            id: 'd1', status: 'CODING_INCOMPLETE', value: 'old', code: 9, score: 4
+          }
         ],
         [base1, derived],
         { onError }
       );
 
-      expect(coded.find(r => r.id === 'd1')?.status).toBe('DERIVE_ERROR');
+      expect(coded.find(r => r.id === 'd1')).toEqual({ id: 'd1', status: 'DERIVE_ERROR', value: null });
       expect(onError).toHaveBeenCalled();
     });
 

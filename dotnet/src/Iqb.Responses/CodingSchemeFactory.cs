@@ -245,7 +245,11 @@ public static class CodingSchemeFactory
                         {
                             onError?.Invoke(error);
                             target.Status = ResponseStatus.DeriveError;
+                        }
+                        if (target.Status is ResponseStatus.CodingError or ResponseStatus.DeriveError)
+                        {
                             target.Value = null;
+                            target.Code = target.Score = null;
                         }
                     }
                 }

@@ -404,6 +404,39 @@ public sealed class ReviewRegressionTests
     }
 
     [Theory]
+    [InlineData(ResponseStatus.CodingError)]
+    [InlineData(ResponseStatus.DeriveError)]
+    public void Failed_recalculation_discards_only_unfinished_results(string error)
+    {
+        var derived = Variable("d", "v", "q");
+        derived.SourceType = "CONCAT_CODE";
+        derived.Codes = [new CodeData { Id = 9, Score = 4, RuleSets = [new RuleSet
+        {
+            Rules = [new CodingRule { Method = "MATCH", Parameters = ["0_1"] }]
+        }] }];
+        Response Evaluate(params Response[] previous) => CodingSchemeFactory.Code(
+            [new Response { Id = "v", Status = error },
+             new Response { Id = "q", Status = ResponseStatus.CodingComplete, Value = "B", Code = 1d, Score = 1 },
+             .. previous], [Variable("v"), Variable("q"), derived]).Single(r => r.Id == "d");
+
+        var old = new Response { Id = "d", Status = ResponseStatus.CodingComplete, Value = "0_1", Code = 9d, Score = 4 };
+        var complete = Evaluate(old);
+        Assert.Equal(ResponseStatus.CodingComplete, complete.Status);
+        Assert.Equal("0_1", complete.Value);
+        Assert.Equal(9d, complete.Code);
+        Assert.Equal(4d, complete.Score);
+        old.Status = ResponseStatus.CodingIncomplete;
+        foreach (var result in new[] { Evaluate(), Evaluate(old) })
+        {
+            Assert.Equal(error, result.Status);
+            Assert.Null(result.Value);
+            Assert.Null(result.Code);
+            Assert.Null(result.Score);
+        }
+        Assert.Equal(4d, old.Score);
+    }
+
+    [Theory]
     [InlineData("missing", "Missing source")]
     [InlineData("state", "Source without a value")]
     [InlineData("cycle", "Circular dependency")]
