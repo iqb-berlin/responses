@@ -321,6 +321,33 @@ describe('CodingSchemeFactory', () => {
       ).toBe(true);
     });
 
+    test.each([[''], ['^Licht$\n'], ['^Licht$\r\n\r\n^Baum$'], ['\n\n']])(
+      'warns once for empty regex alternatives in %j without changing existing scores', parameter => {
+        const coding = CodingFactory.createCodingVariable('v');
+        coding.codes = [{
+          id: 1, score: 1, ruleSets: [{ rules: [{ method: 'MATCH_REGEX', parameters: [parameter] }] }]
+        }];
+        const problems = CodingSchemeFactory.validate([{ id: 'v', type: 'STRING' }], [coding]);
+        expect(problems).toEqual([expect.objectContaining({
+          type: 'RULE_PARAMETER_INVALID', breaking: false, variableId: 'v', code: '1'
+        })]);
+        expect(CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value: 'Wasser' }, coding).score).toBe(1);
+      }
+    );
+
+    test('keeps literal spaces and explicit wildcard patterns valid and reports malformed regexes separately', () => {
+      const coding = CodingFactory.createCodingVariable('v');
+      const parameters = [' ', '.*', '^Licht$\n^Baum$'];
+      coding.codes = [{ id: 1, ruleSets: [{ rules: [{ method: 'MATCH_REGEX', parameters }] }] }];
+      const validate = () => CodingSchemeFactory.validate([{ id: 'v', type: 'STRING' }], [coding]);
+      expect(validate()).toEqual([]);
+      parameters.push('', '[');
+      expect(validate()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: 'RULE_PARAMETER_INVALID', breaking: false }),
+        expect.objectContaining({ type: 'RULE_REGEX_INVALID', breaking: true })
+      ]));
+    });
+
     test('validates legacy property escapes using JavaScript without a Unicode flag', () => {
       const baseVars: VariableInfo[] = [
         { id: 'v1' }

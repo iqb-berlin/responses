@@ -160,6 +160,39 @@ public sealed class PublicApiTests
         Assert.All(problems.Where(item => item.Type.StartsWith("RULE", StringComparison.Ordinal)), item => Assert.Equal("7", item.Code));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("^Licht$\n")]
+    [InlineData("^Licht$\r\n\r\n^Baum$")]
+    [InlineData("\n\n")]
+    public void Empty_regex_alternatives_warn_once_without_changing_scores(string parameter)
+    {
+        var coding = Coding("v", "BASE");
+        var rule = new CodingRule { Method = "MATCH_REGEX", Parameters = [parameter] };
+        coding.Codes = [new CodeData { Id = 1, Score = 1, RuleSets = [new RuleSet { Rules = [rule] }] }];
+        var problem = Assert.Single(CodingSchemeFactory.Validate([Info("v", "STRING")], [coding]));
+        Assert.Equal("RULE_PARAMETER_INVALID", problem.Type);
+        Assert.False(problem.Breaking);
+        Assert.Equal("v", problem.VariableId);
+        Assert.Equal("1", problem.Code);
+        var response = new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = "Wasser" };
+        Assert.Equal(1d, CodingFactory.Code(response, coding).Score);
+    }
+
+    [Fact]
+    public void Empty_regex_warning_is_separate_from_syntax_errors()
+    {
+        var coding = Coding("v", "BASE");
+        var rule = new CodingRule { Method = "MATCH_REGEX", Parameters = [" ", ".*", "^Licht$\n^Baum$"] };
+        coding.Codes = [new CodeData { Id = 1, RuleSets = [new RuleSet { Rules = [rule] }] }];
+        var info = Info("v", "STRING");
+        Assert.Empty(CodingSchemeFactory.Validate([info], [coding]));
+        rule.Parameters.AddRange(["", "["]);
+        var problems = CodingSchemeFactory.Validate([info], [coding]);
+        Assert.Contains(problems, p => p.Type == "RULE_PARAMETER_INVALID" && !p.Breaking);
+        Assert.Contains(problems, p => p.Type == "RULE_REGEX_INVALID" && p.Breaking);
+    }
+
     [Fact]
     public void Validation_handles_fractional_fragments_unknown_rules_and_uncoded_copy_shapes()
     {

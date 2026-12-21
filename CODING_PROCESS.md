@@ -282,7 +282,9 @@ evaluate the computed number directly, even when no member matches the pattern.
 - **Module**: `src/rule-engine/rule-matcher.ts`
 - **Supported Rule Types**:
   - `MATCH`: Exact string match
-  - `MATCH_REGEX`: Regular expression match
+  - `MATCH_REGEX`: Regular expression match. Each line is a separate pattern.
+    An empty line matches any non-empty text and triggers a non-breaking
+    validation warning. Use `.*` to express this explicitly.
   - `NUMERIC_MATCH`: Exact numeric match
   - `NUMERIC_LESS_THAN`: Value < threshold
   - `NUMERIC_MORE_THAN`: Value > threshold
