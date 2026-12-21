@@ -56,7 +56,7 @@
     "globals": "^17.14.0",
     "jest": "^30.5.2",
     "tsx": "^4.23.15",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "typescript-compat": "npm:typescript@5.4.5",
     "typescript-compat-5-9": "npm:typescript@5.9.3"
   },
