@@ -6,11 +6,11 @@ public sealed class ArrayRuleOperatorTests
 {
     [Theory]
     [InlineData("ABC-123", null, 0d)]
-    [InlineData("ABC-123", "bad", null)]
+    [InlineData("ABC-123", "bad", 0d)]
     [InlineData("bad", "ABC-123", 1d)]
     [InlineData("ABC-123", "ABC-999", 0d)]
     [InlineData("ABC-999", "ABC-123", 1d)]
-    public void Fragment_rule_requires_the_selected_position(string first, string? second, double? expected)
+    public void Fragment_rule_requires_the_selected_position(string first, string? second, double expected)
     {
         var coding = CodingFactory.CreateCodingVariable("v");
         coding.Fragmenting = @"([A-Za-z]+)-(\d+)";
@@ -25,7 +25,7 @@ public sealed class ArrayRuleOperatorTests
         var values = new List<object?> { first };
         if (second is not null) values.Add(second);
         var result = CodingFactory.Code(new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = values }, coding);
-        Assert.Equal(expected is null ? ResponseStatus.CodingError : ResponseStatus.CodingComplete, result.Status);
+        Assert.Equal(ResponseStatus.CodingComplete, result.Status);
         Assert.Equal(expected, result.Code);
         Assert.Equal(expected, result.Score);
     }
@@ -126,7 +126,7 @@ public sealed class ArrayRuleOperatorTests
     }
 
     [Fact]
-    public void Unparseable_scalar_point_cannot_silently_receive_a_residual_score()
+    public void Scalar_point_outside_the_pattern_can_receive_a_residual_score()
     {
         var coding = CodingFactory.CreateCodingVariable("v");
         coding.Fragmenting = @"^A = \((\d+), (\d+)\)$";
@@ -136,9 +136,9 @@ public sealed class ArrayRuleOperatorTests
         }] }, new CodeData { Id = 0, Type = "RESIDUAL_AUTO", Score = 0 }];
         var response = new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = "A = {}" };
         var malformed = CodingFactory.Code(response, coding);
-        Assert.Equal(ResponseStatus.CodingError, malformed.Status);
-        Assert.Null(malformed.Code);
-        Assert.Null(malformed.Score);
+        Assert.Equal(ResponseStatus.CodingComplete, malformed.Status);
+        Assert.Equal(0d, malformed.Code);
+        Assert.Equal(0d, malformed.Score);
         response.Value = "A = (9, 2)";
         Assert.Equal(0d, CodingFactory.Code(response, coding).Score);
     }

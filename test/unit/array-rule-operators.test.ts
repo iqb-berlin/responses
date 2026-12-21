@@ -40,7 +40,23 @@ describe('array references and rule operators', () => {
     expectBlockedScore(coding, 'cm 5');
   });
 
-  test.each([0, 1])('only the selected position %i determines numeric fragment errors', position => {
+  test.each<CodingRule>([
+    { method: 'NUMERIC_MIN', parameters: ['3'], fragment: 0 },
+    { method: 'NUMERIC_MATCH', parameters: ['5'], fragment: 0 },
+    { method: 'MATCH', parameters: ['cm'], fragment: 1 },
+    { method: 'MATCH_REGEX', parameters: ['.*'], fragment: 1 }
+  ])('a missing capture fails $method and allows a fallback', rule => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.fragmenting = '(\\d+)\\s*(cm|mm)';
+    coding.codes = [{ id: 1, score: 1, ruleSets: [{ rules: [rule] }] }];
+    const code = (value: string) => CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
+    expect(code('5 cm').code).toBe(1);
+    expect(code('fünf Zentimeter').status).toBe('CODING_INCOMPLETE');
+    coding.codes.push({ id: 0, type: 'RESIDUAL_AUTO', score: 0 });
+    expect(code('fünf Zentimeter')).toMatchObject({ status: 'CODING_COMPLETE', code: 0, score: 0 });
+  });
+
+  test.each([0, 1])('an unmatched member at position %i allows the fallback', position => {
     const coding = CodingFactory.createCodingVariable('v');
     coding.fragmenting = '^(\\d+) cm$';
     const set: RuleSet = {
@@ -49,7 +65,8 @@ describe('array references and rule operators', () => {
     };
     coding.codes = [{ id: 1, score: 1, ruleSets: [set] }, { id: 0, type: 'RESIDUAL_AUTO', score: 0 }];
     ['x', '7 cm', '5 cm'].forEach(other => {
-      expectBlockedScore(coding, position === 0 ? ['x', other] : [other, 'x']);
+      const value = position === 0 ? ['x', other] : [other, 'x'];
+      expect(CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding).code).toBe(0);
     });
     set.valueArrayPos = 'ANY_OPEN';
     expect(CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value: ['x', '5 cm'] }, coding).code).toBe(1);
@@ -110,8 +127,8 @@ describe('array references and rule operators', () => {
     }, { id: 0, type: 'RESIDUAL_AUTO', score: 0 }];
     const code = (value: string | string[]) => CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
     expect([code('cm'), code(['cm']), code('cm(5)'), code(['cm(5)'])].map(r => r.code)).toEqual([0, 0, 1, 1]);
-    expect(code('five centimeters').status).toBe('CODING_ERROR');
-    expect(code(['five centimeters']).status).toBe('CODING_ERROR');
+    expect(code('five centimeters').code).toBe(0);
+    expect(code(['five centimeters']).code).toBe(0);
     expect(code(['five centimeters', 'cm(5)']).code).toBe(1);
     coding.codes[0].ruleSets![0].valueArrayPos = 1;
     expect(code(['bad', 'cm']).code).toBe(0);
@@ -125,9 +142,9 @@ describe('array references and rule operators', () => {
     { method: 'MATCH', parameters: ['B'] }
   ];
 
-  test.each<[string | string[], number | undefined]>([
+  test.each<[string | string[], number]>([
     ['ABC-123', 0],
-    [['ABC-123', 'bad'], undefined],
+    [['ABC-123', 'bad'], 0],
     [['bad', 'ABC-123'], 1],
     [['ABC-123'], 0],
     [['ABC-123', 'ABC-999'], 0],
@@ -146,7 +163,7 @@ describe('array references and rule operators', () => {
       id: 0, score: 0, type: 'RESIDUAL_AUTO', ruleSets: []
     }];
     const result = CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
-    expect(result.status).toBe(expected === undefined ? 'CODING_ERROR' : 'CODING_COMPLETE');
+    expect(result.status).toBe('CODING_COMPLETE');
     expect(result.code).toBe(expected);
     expect(result.score).toBe(expected);
   });
@@ -194,14 +211,16 @@ describe('array references and rule operators', () => {
     expect(code(['A-undefined']).code).toBe(1);
   });
 
-  test('an unparseable scalar point cannot silently receive a residual score', () => {
+  test('a scalar point outside the pattern can receive a residual score', () => {
     const coding = CodingFactory.createCodingVariable('v');
     coding.fragmenting = '^A = \\((\\d+), (\\d+)\\)$';
     coding.codes = [{
       id: 1, ruleSets: [{ rules: [{ method: 'NUMERIC_MATCH', parameters: ['1'], fragment: 0 }] }]
     }, { id: 0, type: 'RESIDUAL_AUTO', score: 0 }];
     const code = (value: string) => CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
-    expect(code('A = {}')).toEqual({ id: 'v', status: 'CODING_ERROR', value: 'A = {}' });
+    expect(code('A = {}')).toMatchObject({
+      status: 'CODING_COMPLETE', value: 'A = {}', code: 0, score: 0
+    });
     expect(code('A = (9, 2)')).toMatchObject({ status: 'CODING_COMPLETE', code: 0, score: 0 });
   });
 

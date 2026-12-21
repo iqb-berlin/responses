@@ -22,19 +22,9 @@ internal static class RuleEngine
         {
             return false;
         }
-        // An unselected member cannot supply a missing pattern match.
-        var input = hasMember ? member : valueToCheck;
-        var unparsed = input is ICollection<object?> items && (isValueArray && !hasMember
-            ? items.Count > 0 && items.All(item => item is ICollection<object?> { Count: 0 })
-            : items.Count == 0);
         bool Evaluate(object? value, bool asArray)
         {
-            bool Matches(CodingRule rule)
-            {
-                if (unparsed && rule.Fragment >= 0 && rule.Method.StartsWith("NUMERIC_", StringComparison.Ordinal))
-                    throw new InvalidOperationException("No fragments found for a numeric rule.");
-                return IsMatchRule(value, rule, asArray, codingProcessing);
-            }
+            bool Matches(CodingRule rule) => IsMatchRule(value, rule, asArray, codingProcessing);
             return ruleSet.RuleOperatorAnd == true ? ruleSet.Rules.All(Matches) : ruleSet.Rules.Any(Matches);
         }
 
