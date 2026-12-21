@@ -422,9 +422,14 @@ public sealed class ReviewRegressionTests
     }
 
     [Theory]
-    [InlineData(ResponseStatus.CodingError)]
-    [InlineData(ResponseStatus.DeriveError)]
-    public void Failed_recalculation_discards_only_unfinished_results(string error)
+    [InlineData(ResponseStatus.CodingError, ResponseStatus.CodingError)]
+    [InlineData(ResponseStatus.DeriveError, ResponseStatus.DeriveError)]
+    [InlineData(ResponseStatus.CodingIncomplete, ResponseStatus.DerivePending)]
+    [InlineData(ResponseStatus.DerivePending, ResponseStatus.DerivePending)]
+    [InlineData(ResponseStatus.Invalid, ResponseStatus.Invalid)]
+    [InlineData(ResponseStatus.Displayed, ResponseStatus.Invalid)]
+    [InlineData(ResponseStatus.NotReached, ResponseStatus.Invalid)]
+    public void Recalculation_discards_only_unfinished_results(string sourceStatus, string expected)
     {
         var derived = Variable("d", "v", "q");
         derived.SourceType = "CONCAT_CODE";
@@ -433,7 +438,7 @@ public sealed class ReviewRegressionTests
             Rules = [new CodingRule { Method = "MATCH", Parameters = ["0_1"] }]
         }] }];
         Response Evaluate(params Response[] previous) => CodingSchemeFactory.Code(
-            [new Response { Id = "v", Status = error },
+            [new Response { Id = "v", Status = sourceStatus },
              new Response { Id = "q", Status = ResponseStatus.CodingComplete, Value = "B", Code = 1d, Score = 1 },
              .. previous], [Variable("v"), Variable("q"), derived]).Single(r => r.Id == "d");
 
@@ -446,7 +451,7 @@ public sealed class ReviewRegressionTests
         old.Status = ResponseStatus.CodingIncomplete;
         foreach (var result in new[] { Evaluate(), Evaluate(old) })
         {
-            Assert.Equal(error, result.Status);
+            Assert.Equal(expected, result.Status);
             Assert.Null(result.Value);
             Assert.Null(result.Code);
             Assert.Null(result.Score);

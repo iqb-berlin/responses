@@ -183,7 +183,7 @@ This diagram shows how data is transformed at each stage of the pipeline:
 ### 6. **DERIVATION Stage**
 - **Module**: `src/derive/derive-value.ts`
 - **Function**: `deriveValue()`
-- **Purpose**: Compute values for derived variables
+- **Purpose**: Compute values for derived variables. Each recalculation clears the previous value, code and score of the unfinished target first. Pending or invalid results cannot inherit old points. Completed responses keep their original result.
 - **Supported Derivation Methods**:
   - `SUM`: Sum of source values
   - `SUM_CODE`: Sum of source codes

@@ -1525,8 +1525,16 @@ describe('CodingSchemeFactory', () => {
   });
 
   describe('code', () => {
-    test.each(['CODING_ERROR', 'DERIVE_ERROR'] as const)(
-      'drops stale results when a source propagates %s to a recalculated concatenation', status => {
+    test.each([
+      ['CODING_ERROR', 'CODING_ERROR'],
+      ['DERIVE_ERROR', 'DERIVE_ERROR'],
+      ['CODING_INCOMPLETE', 'DERIVE_PENDING'],
+      ['DERIVE_PENDING', 'DERIVE_PENDING'],
+      ['INVALID', 'INVALID'],
+      ['DISPLAYED', 'INVALID'],
+      ['NOT_REACHED', 'INVALID']
+    ] as const)(
+      'drops stale results when source %s leads to %s on recalculation', (status, expected) => {
         const derived: VariableCodingData = {
           ...CodingFactory.createCodingVariable('d'),
           sourceType: 'CONCAT_CODE',
@@ -1547,7 +1555,7 @@ describe('CodingSchemeFactory', () => {
         };
         const complete: Response = { ...stale, status: 'CODING_COMPLETE' };
         expect(evaluate(complete)).toEqual(complete);
-        expect(evaluate()).toEqual({ id: 'd', status, value: null });
+        expect(evaluate()).toEqual({ id: 'd', status: expected, value: null });
         expect(evaluate(stale)).toStrictEqual(evaluate());
         expect(stale.score).toBe(4);
       }
