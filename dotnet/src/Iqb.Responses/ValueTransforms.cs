@@ -96,6 +96,8 @@ internal static partial class ValueTransforms
                 return flag ? 1d : 0d;
             case string text:
                 var normalized = WhiteSpaceRegex().Replace(text, string.Empty).Replace(',', '.');
+                if (normalized.Length > 0 && normalized[0] is '\u2013' or '\u2212')
+                    normalized = "-" + normalized[1..];
                 if (!StrictNumberRegex().IsMatch(normalized))
                 {
                     return null;

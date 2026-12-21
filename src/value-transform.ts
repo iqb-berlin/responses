@@ -70,8 +70,7 @@ export function getValueAsNumber(
     return value ? 1 : 0;
   }
 
-  let normalizedString = value.trim();
-  normalizedString = normalizedString.replace(/\s+/g, '').replace(',', '.');
+  const normalizedString = value.replace(/\s+/g, '').replace(/^[\u2013\u2212]/, '-').replace(',', '.');
 
   const isInvalidNumber = !/^[-+]?\d+(\.\d+)?$/.test(normalizedString);
   if (isInvalidNumber) {
