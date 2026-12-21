@@ -9,6 +9,7 @@ import {
 import {
   getValueAsNumber,
   isEmptyValue,
+  parseComparisonThreshold,
   transformString
 } from '../value-transform.js';
 
@@ -113,45 +114,18 @@ export function checkOneValue(
       returnValue = findNumericValue(valueToCheck, rule.parameters);
       break;
     case 'NUMERIC_LESS_THAN':
-      if (valueToCheck !== null && valueToCheck !== '') {
-        valueAsNumber = getValueAsNumber(valueToCheck);
-        if (typeof valueAsNumber === 'number' && rule.parameters) {
-          const compareValue = Number.parseFloat(rule.parameters[0]);
-          returnValue =
-            !Number.isNaN(compareValue) && valueAsNumber < compareValue;
-        }
-      }
-      break;
     case 'NUMERIC_MAX':
-      if (valueToCheck !== null && valueToCheck !== '') {
-        valueAsNumber = getValueAsNumber(valueToCheck);
-        if (typeof valueAsNumber === 'number' && rule.parameters) {
-          const compareValue = Number.parseFloat(rule.parameters[0]);
-          returnValue =
-            !Number.isNaN(compareValue) && valueAsNumber <= compareValue;
-        }
-      }
-      break;
     case 'NUMERIC_MORE_THAN':
-      if (valueToCheck !== null && valueToCheck !== '') {
-        valueAsNumber = getValueAsNumber(valueToCheck);
-        if (typeof valueAsNumber === 'number' && rule.parameters) {
-          const compareValue = Number.parseFloat(rule.parameters[0]);
-          returnValue =
-            !Number.isNaN(compareValue) && valueAsNumber > compareValue;
-        }
-      }
-      break;
-    case 'NUMERIC_MIN':
-      if (valueToCheck !== null && valueToCheck !== '') {
-        valueAsNumber = getValueAsNumber(valueToCheck);
-        if (typeof valueAsNumber === 'number' && rule.parameters) {
-          const compareValue = Number.parseFloat(rule.parameters[0]);
-          returnValue =
-            !Number.isNaN(compareValue) && valueAsNumber >= compareValue;
-        }
-      }
-      break;
+    case 'NUMERIC_MIN': {
+      if (valueToCheck === null || valueToCheck === '') return false;
+      const threshold = parseComparisonThreshold(rule.parameters?.[0]);
+      valueAsNumber = getValueAsNumber(valueToCheck);
+      if (threshold === null || valueAsNumber === null) return false;
+      if (rule.method === 'NUMERIC_LESS_THAN') return valueAsNumber < threshold;
+      if (rule.method === 'NUMERIC_MAX') return valueAsNumber <= threshold;
+      if (rule.method === 'NUMERIC_MORE_THAN') return valueAsNumber > threshold;
+      return valueAsNumber >= threshold;
+    }
     case 'NUMERIC_RANGE':
       if (valueToCheck !== null && valueToCheck !== '') {
         valueAsNumber = getValueAsNumber(valueToCheck);

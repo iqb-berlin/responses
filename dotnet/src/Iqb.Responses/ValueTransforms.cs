@@ -108,6 +108,17 @@ internal static partial class ValueTransforms
         }
     }
 
+    public static double? ParseComparisonThreshold(string? parameter)
+    {
+        if (parameter is null) return null;
+        var normalized = EcmaScript.Trim(parameter).Replace(',', '.');
+        var match = ParseFloatRegex().Match(normalized);
+        return match.Success && match.Length == normalized.Length &&
+               DoubleConversion.TryParseNumber(normalized, out var value) && double.IsFinite(value)
+            ? value
+            : null;
+    }
+
     public static double? ParseFloatPrefix(string? text)
     {
         if (text is null)

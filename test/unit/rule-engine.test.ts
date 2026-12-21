@@ -8,6 +8,18 @@ import { ResponseValueSingleType } from '@iqbspecs/response/response.interface';
 import { checkOneValue, isMatchRuleSet } from '../../src/rule-engine';
 
 describe('rule-engine', () => {
+  test.each<[CodingRule['method'], boolean[]]>([
+    ['NUMERIC_LESS_THAN', [true, false, false]],
+    ['NUMERIC_MAX', [true, true, false]],
+    ['NUMERIC_MORE_THAN', [false, false, true]],
+    ['NUMERIC_MIN', [false, true, true]]
+  ])('%s compares the full decimal threshold', (method, expected) => {
+    ['4,5', '4.5', ' 4.5 ', '+45e-1'].forEach(threshold => {
+      const rule = { method, parameters: [threshold] };
+      expect(['4,2', 4.5, '4.8'].map(v => checkOneValue(v, rule, []))).toEqual(expected);
+    });
+  });
+
   describe('checkOneValue (table-driven)', () => {
     test.each<{
       title: string;

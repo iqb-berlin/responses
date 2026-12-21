@@ -154,13 +154,13 @@ internal static class RuleEngine
             case "NUMERIC_MATCH":
                 return FindNumeric(value, parameters);
             case "NUMERIC_LESS_THAN":
-                return Compare(value, parameters, (left, right) => left < right, prefixParse: true);
+                return Compare(value, parameters, (left, right) => left < right);
             case "NUMERIC_MAX":
-                return Compare(value, parameters, (left, right) => left <= right, prefixParse: true);
+                return Compare(value, parameters, (left, right) => left <= right);
             case "NUMERIC_MORE_THAN":
-                return Compare(value, parameters, (left, right) => left > right, prefixParse: true);
+                return Compare(value, parameters, (left, right) => left > right);
             case "NUMERIC_MIN":
-                return Compare(value, parameters, (left, right) => left >= right, prefixParse: true);
+                return Compare(value, parameters, (left, right) => left >= right);
             case "NUMERIC_RANGE":
                 return Range(value, parameters, includeLower: false);
             case "NUMERIC_FULL_RANGE":
@@ -215,14 +215,14 @@ internal static class RuleEngine
             .Any(candidate => candidate == number);
     }
 
-    private static bool Compare(object? value, IReadOnlyList<string> parameters, Func<double, double, bool> compare, bool prefixParse)
+    private static bool Compare(object? value, IReadOnlyList<string> parameters, Func<double, double, bool> compare)
     {
         if (value is null || Equals(value, string.Empty) || parameters.Count == 0)
         {
             return false;
         }
         var left = ValueTransforms.GetValueAsNumber(value);
-        var right = prefixParse ? ValueTransforms.ParseFloatPrefix(parameters[0]) : ValueTransforms.GetValueAsNumber(parameters[0]);
+        var right = ValueTransforms.ParseComparisonThreshold(parameters[0]);
         return left is not null && right is not null && compare(left.Value, right.Value);
     }
 
