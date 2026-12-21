@@ -3,7 +3,7 @@ import { VariableCodingData } from '@iqbspecs/coding-scheme';
 import { VariableInfoInput } from './variable-info.js';
 import { CodingSchemeProblem } from './coding-interfaces.js';
 import { deepClone } from './utils/deep-clone.js';
-import { getVariableDependencyTree, type VariableGraphNode } from './graph/dependency-tree.js';
+import { buildDependencyGraph, getVariableDependencyTree, type VariableGraphNode } from './graph/dependency-tree.js';
 import { deriveValue } from './derive/derive-value.js';
 import { buildDependencyPlan, ensureResponsesExist, executeDependencyPlan } from './derive/dependency-plan.js';
 import { applyDerivationsAndCoding } from './derive/derivation-traversal.js';
@@ -57,7 +57,7 @@ export abstract class CodingSchemeFactory {
         responses: removeBaseResponsesShadowedByDerived(ctx.responses, ctx.variableCodings)
       }),
       ctx => {
-        const plan = buildDependencyPlan(ctx.variableCodings, CodingSchemeFactory.getVariableDependencyTree, options);
+        const plan = buildDependencyPlan(ctx.variableCodings, buildDependencyGraph, options);
 
         const prepared = ensureResponsesExist(ctx.responses, ctx.variableCodings, plan);
 

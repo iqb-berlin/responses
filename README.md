@@ -301,6 +301,18 @@ const variableCodings: VariableCodingData[] = [];
 const tree = CodingSchemeFactory.getVariableDependencyTree(variableCodings);
 ```
 
+Tree inspection requires a complete graph. It throws for empty source lists, missing source IDs,
+references to `BASE_NO_VALUE` and cycles. When several problems occur together,
+the diagnostic prioritizes missing sources, then sources without a value.
+
+`CodingSchemeFactory.code()` (and `Code` in .NET) still codes every resolvable
+branch. For example, if one of two independent copies loses its source, the
+other keeps its code and score. New or unfinished responses for the blocked copy and dependent totals receive
+`DERIVE_ERROR` without a stale value, code or score. Existing completed responses
+are retained. The optional `onError` callback receives the graph diagnostic
+once per affected processing group. The scheme alone cannot distinguish a
+deactivated base from a state variable represented by `BASE_NO_VALUE`.
+
 ## Get required base variables for a set of target variables
 
 This is useful if you want to load only the required base responses needed to derive/code a set of variables.

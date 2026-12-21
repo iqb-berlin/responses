@@ -123,14 +123,8 @@ problems.forEach(problem => {
 ```typescript
 const tree = CodingSchemeFactory.getVariableDependencyTree(variableCodings);
 
-// Each node:
-{
-  id: 'V3',
-  alias: 'Variable3',
-  sourceType: 'SUM',
-  children: [/* variables that depend on this */],
-  depth: 1
-}
+// Example node for a derivation based on V1 and V2:
+// { id: 'V3', level: 1, sources: ['V1', 'V2'], page: '' }
 ```
 
 ### Find Required Base Variables
@@ -240,14 +234,16 @@ coded.forEach(response => {
 ### Inspect Dependency Issues
 
 ```typescript
-const tree = CodingSchemeFactory.getVariableDependencyTree(variableCodings);
+try {
+  const tree = CodingSchemeFactory.getVariableDependencyTree(variableCodings);
+  console.log(tree);
+} catch (error) {
+  // A missing source, a source without a value or a cycle can block inspection.
+  console.error(error);
+}
 
-// Find circular dependencies
-tree.forEach(node => {
-  if (node.depth === -1) {
-    console.log(`Circular dependency detected: ${node.id}`);
-  }
-});
+// Coding still evaluates independent branches.
+const coded = CodingSchemeFactory.code(responses, variableCodings, { onError: console.error });
 ```
 
 ---

@@ -17,9 +17,14 @@ const resolveCommonPage = (
   return currentPage === newPage ? currentPage : '';
 };
 
-export const getVariableDependencyTree = (
+export interface DependencyGraph {
+  graph: VariableGraphNode[];
+  error?: Error;
+}
+
+export const buildDependencyGraph = (
   variableCodings: VariableCodingData[]
-): VariableGraphNode[] => {
+): DependencyGraph => {
   const graph: VariableGraphNode[] = variableCodings
     .filter(c => c.sourceType === 'BASE')
     .map(c => ({
@@ -42,7 +47,8 @@ export const getVariableDependencyTree = (
       const existingNode = graph.find(node => node.id === vc.id);
 
       if (vc.sourceType !== 'BASE_NO_VALUE' && !existingNode) {
-        const deriveSources = vc.deriveSources ?? [];
+        const deriveSources = vc.deriveSources;
+        if (!deriveSources?.length) return false;
         let maxLevel = 0;
         let commonPage: string | null = null;
 
@@ -78,9 +84,25 @@ export const getVariableDependencyTree = (
     dependenciesResolved = anyDependenciesResolved;
   }
 
-  if (dependenciesResolved) {
-    return graph;
-  }
+  if (dependenciesResolved) return { graph };
 
-  throw new Error('Circular dependency detected in the coding scheme');
+  // At the fixed point, the graph contains exactly the resolvable branches.
+  const byId = new Map(variableCodings.map(c => [c.id, c]));
+  if (byId.size !== variableCodings.length) throw new TypeError('Duplicate variable IDs');
+  const derived = variableCodings.filter(c => c.sourceType !== 'BASE' && c.sourceType !== 'BASE_NO_VALUE');
+  let error: Error;
+  if (derived.some(c => !c.deriveSources?.length || c.deriveSources.some(id => !byId.has(id)))) {
+    error = new TypeError('Missing source in the coding scheme');
+  } else if (derived.some(c => c.deriveSources?.some(id => byId.get(id)?.sourceType === 'BASE_NO_VALUE'))) {
+    error = new TypeError('Source without a value in the coding scheme');
+  } else {
+    error = new Error('Circular dependency detected in the coding scheme');
+  }
+  return { graph, error };
+};
+
+export const getVariableDependencyTree = (variableCodings: VariableCodingData[]): VariableGraphNode[] => {
+  const { graph, error } = buildDependencyGraph(variableCodings);
+  if (error) throw error;
+  return graph;
 };
