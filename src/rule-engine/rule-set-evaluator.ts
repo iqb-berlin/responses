@@ -30,24 +30,12 @@ export function isMatchRuleSet(
     return false;
   }
 
-  // Check only the addressed input. An empty fragment list means no match,
-  // unlike a matched pattern with an absent optional capture.
-  const hasMember = valueMemberToCheck !== undefined;
-  const input = hasMember ? valueMemberToCheck : valueToCheck;
-  const unparsed = Array.isArray(input) && (isValueArray && !hasMember ?
-    input.length > 0 && input.every(item => Array.isArray(item) && !item.length) :
-    !input.length);
   const evaluate = (value: TransformedResponseValueType, asArray: boolean) => {
-    const matches = (rule: CodingRule) => {
-      if (unparsed && (rule.fragment ?? -1) >= 0 && rule.method.startsWith('NUMERIC_')) {
-        throw new Error('No fragments found for a numeric rule.');
-      }
-      return isMatchRule(value, rule, asArray, codingProcessing);
-    };
+    const matches = (rule: CodingRule) => isMatchRule(value, rule, asArray, codingProcessing);
     return ruleSet.ruleOperatorAnd ? ruleSet.rules.every(matches) : ruleSet.rules.some(matches);
   };
 
-  if (hasMember) return evaluate(valueMemberToCheck, false);
+  if (valueMemberToCheck !== undefined) return evaluate(valueMemberToCheck, false);
   if (!evaluate(valueToCheck, isValueArray)) return false;
   if (isValueArray && Array.isArray(valueToCheck)) {
     if (position === 'ANY_OPEN' && valueToCheck.length > 0) {

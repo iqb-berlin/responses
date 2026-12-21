@@ -271,14 +271,11 @@ Use the loader before validating legacy input, since current numeric indices mus
 
 A fragment reference must address a capture in the configured pattern. An invalid
 reference produces a breaking validation problem and `CODING_ERROR` before scoring.
-An unmatched optional capture cannot satisfy a rule. Other rules
-and fallback codes still apply. For lists, `LENGTH` and `SUM` evaluate the
-computed number directly, even when no member matches the pattern.
-For other rules, if the pattern matches neither a scalar nor any
-member of a nonempty list, an indexed numeric rule reports `CODING_ERROR`.
-At a fixed list position, only the selected member matters. If present but
-unmatched by the pattern, it yields the same numeric fragment error regardless
-of the other members. Missing positions still fail the rule set before fragment evaluation.
+If the pattern does not match the answer or an optional capture is absent,
+a rule targeting that capture fails. Other rules and fallback codes still apply.
+At a fixed list position, only the selected member matters. Missing positions
+fail the rule set before fragment evaluation. For lists, `LENGTH` and `SUM`
+evaluate the computed number directly, even when no member matches the pattern.
 
 ### Step 4: Rule Matching
 - **Module**: `src/rule-engine/rule-matcher.ts`

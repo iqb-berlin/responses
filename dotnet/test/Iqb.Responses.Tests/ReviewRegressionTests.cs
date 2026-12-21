@@ -94,9 +94,27 @@ public sealed class ReviewRegressionTests
     }
 
     [Theory]
+    [InlineData("NUMERIC_MIN", "3", 0)]
+    [InlineData("NUMERIC_MATCH", "5", 0)]
+    [InlineData("MATCH", "cm", 1)]
+    [InlineData("MATCH_REGEX", ".*", 1)]
+    public void Missing_capture_fails_the_rule_and_allows_a_fallback(string method, string parameter, int fragment)
+    {
+        var coding = Coding(new CodingRule { Method = method, Parameters = [parameter], Fragment = fragment });
+        coding.Fragmenting = @"(\d+)\s*(cm|mm)";
+        Assert.Equal(1d, Code("5 cm", coding).Code);
+        Assert.Equal(ResponseStatus.CodingIncomplete, Code("fünf Zentimeter", coding).Status);
+        coding.Codes!.Add(new CodeData { Id = 0, Type = "RESIDUAL_AUTO", Score = 0 });
+        var result = Code("fünf Zentimeter", coding);
+        Assert.Equal(ResponseStatus.CodingComplete, result.Status);
+        Assert.Equal(0d, result.Code);
+        Assert.Equal(0d, result.Score);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public void Only_the_selected_position_determines_numeric_fragment_errors(int position)
+    public void Unmatched_member_at_selected_position_allows_the_fallback(int position)
     {
         var coding = Coding(new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["5"], Fragment = 0 });
         coding.Fragmenting = @"^(\d+) cm$";
@@ -104,7 +122,7 @@ public sealed class ReviewRegressionTests
         var set = coding.Codes[0].RuleSets![0];
         set.ValueArrayPos = position;
         foreach (var other in new[] { "x", "7 cm", "5 cm" })
-            AssertBlockedScore(coding, position == 0 ? new[] { "x", other } : new[] { other, "x" });
+            Assert.Equal(0d, Code(position == 0 ? new[] { "x", other } : new[] { other, "x" }, coding).Code);
         set.ValueArrayPos = "ANY_OPEN";
         Assert.Equal(1d, Code(new[] { "x", "5 cm" }, coding).Code);
     }
@@ -143,8 +161,8 @@ public sealed class ReviewRegressionTests
             Assert.Equal(expected, Code(text, coding).Code);
             Assert.Equal(expected, Code(new[] { text }, coding).Code);
         }
-        Assert.Equal(ResponseStatus.CodingError, Code("five centimeters", coding).Status);
-        Assert.Equal(ResponseStatus.CodingError, Code(new[] { "five centimeters" }, coding).Status);
+        Assert.Equal(0d, Code("five centimeters", coding).Code);
+        Assert.Equal(0d, Code(new[] { "five centimeters" }, coding).Code);
         Assert.Equal(1d, Code(new[] { "five centimeters", "cm(5)" }, coding).Code);
         coding.Codes[0].RuleSets![0].ValueArrayPos = 1;
         Assert.Equal(0d, Code(new[] { "bad", "cm" }, coding).Code);
