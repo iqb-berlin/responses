@@ -87,6 +87,41 @@ public sealed class PublicApiTests
         Assert.Equal(valid, RuleEngine.IsMatchRuleSet(-5d, set, false, []));
     }
 
+    [Theory]
+    [InlineData("4foo", false)]
+    [InlineData("4\r\n5foo", false)]
+    [InlineData("4\n", false)]
+    [InlineData("-4,5\n4.5", true)]
+    [InlineData("0", true)]
+    public void Numeric_match_validates_every_parameter_and_line(string parameter, bool valid)
+    {
+        var coding = Coding("v", "BASE");
+        var rule = new CodingRule { Method = "NUMERIC_MATCH", Parameters = ["3", parameter] };
+        coding.Codes = [new CodeData { Id = 1, RuleSets = [new RuleSet { Rules = [rule] }] }];
+        var problems = CodingSchemeFactory.Validate([Info("v", "STRING")], [coding]);
+        Assert.Equal(!valid, problems.Any(p => p.Type == "RULE_PARAMETER_INVALID" && p.Breaking));
+    }
+
+    [Theory]
+    [InlineData("4,8", "4,2", false)]
+    [InlineData("4.8", "4.2", false)]
+    [InlineData("4foo", "5", false)]
+    [InlineData("4,2", "4,8", true)]
+    [InlineData("4.2", "4.8", true)]
+    [InlineData("4,2", "4.8", true)]
+    public void Numeric_ranges_validate_the_same_bounds_they_evaluate(string lower, string upper, bool valid)
+    {
+        foreach (var method in new[] { "NUMERIC_RANGE", "NUMERIC_FULL_RANGE" })
+        {
+            var coding = Coding("v", "BASE");
+            var set = new RuleSet { Rules = [new CodingRule { Method = method, Parameters = [lower, upper] }] };
+            coding.Codes = [new CodeData { Id = 1, RuleSets = [set] }];
+            var problems = CodingSchemeFactory.Validate([Info("v", "STRING")], [coding]);
+            Assert.Equal(!valid, problems.Any(p => p.Type == "RULE_NUMERIC_RANGE_INVALID" && p.Breaking));
+            Assert.Equal(valid, RuleEngine.IsMatchRuleSet("4,5", set, false, []));
+        }
+    }
+
     [Fact]
     public void Validation_reports_rule_problems()
     {

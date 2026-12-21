@@ -356,6 +356,30 @@ describe('CodingSchemeFactory', () => {
       expect(result.status).toBe(valid ? 'CODING_COMPLETE' : 'CODING_INCOMPLETE');
     });
 
+    test.each<[string[], boolean]>([
+      [['4foo'], false], [['3', '4\r\n5foo'], false], [['4\n'], false],
+      [['3', '-4,5\n4.5'], true], [['0'], true]
+    ])('validates every NUMERIC_MATCH parameter and line in %j', (parameters, valid) => {
+      const coding = CodingFactory.createCodingVariable('v');
+      coding.codes = [{ id: 1, ruleSets: [{ rules: [{ method: 'NUMERIC_MATCH', parameters }] }] }];
+      const problems = CodingSchemeFactory.validate([{ id: 'v', type: 'STRING' }], [coding]);
+      expect(problems.some(p => p.type === 'RULE_PARAMETER_INVALID' && p.breaking)).toBe(!valid);
+    });
+
+    describe.each(['NUMERIC_RANGE', 'NUMERIC_FULL_RANGE'] as const)('%s bounds', method => {
+      test.each<[string[], boolean]>([
+        [['4,8', '4,2'], false], [['4.8', '4.2'], false], [['4foo', '5'], false],
+        [['4,2', '4,8'], true], [['4.2', '4.8'], true], [['4,2', '4.8'], true]
+      ])('validates and evaluates %j', (parameters, valid) => {
+        const coding = CodingFactory.createCodingVariable('v');
+        coding.codes = [{ id: 1, ruleSets: [{ rules: [{ method, parameters }] }] }];
+        const problems = CodingSchemeFactory.validate([{ id: 'v', type: 'STRING' }], [coding]);
+        expect(problems.some(p => p.type === 'RULE_NUMERIC_RANGE_INVALID' && p.breaking)).toBe(!valid);
+        const result = CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value: '4,5' }, coding);
+        expect(result.status).toBe(valid ? 'CODING_COMPLETE' : 'CODING_INCOMPLETE');
+      });
+    });
+
     test('detects RULE_PARAMETER_INVALID for non-numeric NUMERIC_MIN parameter', () => {
       const baseVars: VariableInfo[] = [
         { id: 'v1' }

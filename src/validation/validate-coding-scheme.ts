@@ -3,7 +3,7 @@ import {
   RuleMethodParameterCount,
   VariableCodingData
 } from '@iqbspecs/coding-scheme';
-import { parseComparisonThreshold } from '../value-transform.js';
+import { getValueAsNumber, parseComparisonThreshold } from '../value-transform.js';
 import { VariableInfoInput } from '../variable-info.js';
 import { CodingSchemeProblem } from '../coding-interfaces.js';
 import { normalizeVariableInfoType } from '../normalize/variable-info-spelling.js';
@@ -104,10 +104,11 @@ export const validateCodingScheme = (
     });
   };
 
-  const isFiniteNumberString = (s: unknown): boolean => {
-    if (typeof s !== 'string') return false;
-    const n = Number.parseFloat(s);
-    return Number.isFinite(n);
+  const numericParameter = (s: unknown): number | null => {
+    // Empty rule parameters are invalid even though an empty response converts to zero.
+    if (typeof s !== 'string' || s === '') return null;
+    const n = getValueAsNumber(s);
+    return Number.isFinite(n) ? n : null;
   };
 
   const getCodeRef = (code: { id?: unknown }): string => (
@@ -544,7 +545,8 @@ export const validateCodingScheme = (
             ].includes(r.method);
             if (
               (isComparison && parseComparisonThreshold(params[0]) === null) ||
-              (r.method === 'NUMERIC_MATCH' && params.some(p => p.split(/\r?\n/).some(v => !isFiniteNumberString(v))))
+              (r.method === 'NUMERIC_MATCH' &&
+                params.some(p => p.split(/\r?\n/).some(v => numericParameter(v) === null)))
             ) {
               pushRuleParameterInvalid(c.alias || c.id, c.label || '', getCodeRef(code));
             }
@@ -553,24 +555,14 @@ export const validateCodingScheme = (
               r.method === 'NUMERIC_RANGE' ||
               r.method === 'NUMERIC_FULL_RANGE'
             ) {
-              const ll = params[0];
-              const ul = params[1];
-              if (!isFiniteNumberString(ll) || !isFiniteNumberString(ul)) {
+              const lower = numericParameter(params[0]);
+              const upper = numericParameter(params[1]);
+              if (lower === null || upper === null || lower > upper) {
                 pushRuleNumericRangeInvalid(
                   c.alias || c.id,
                   c.label || '',
                   getCodeRef(code)
                 );
-              } else {
-                const llNum = Number.parseFloat(ll);
-                const ulNum = Number.parseFloat(ul);
-                if (llNum > ulNum) {
-                  pushRuleNumericRangeInvalid(
-                    c.alias || c.id,
-                    c.label || '',
-                    getCodeRef(code)
-                  );
-                }
               }
             }
           });

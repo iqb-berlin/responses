@@ -140,6 +140,12 @@ internal static class CodingSchemeValidation
         index is null || (index >= -1 && index == Math.Truncate(index.Value) &&
             (count is null || (count > 0 && index < count)));
 
+    // Empty rule parameters are invalid even though an empty response converts to zero.
+    private static double? NumericParameter(string? text) =>
+        !string.IsNullOrEmpty(text) && ValueTransforms.GetValueAsNumber(text) is double value && double.IsFinite(value)
+            ? value
+            : null;
+
     private static void ValidateRule(
         int? captureCount, CodingRule rule, ValueShape shape,
         string id, string label, string code, List<CodingSchemeProblem> problems)
@@ -176,14 +182,14 @@ internal static class CodingSchemeValidation
         }
         if (rule.Method == "NUMERIC_MATCH")
         {
-            if (parameters.SelectMany(SplitLines).Any(value => ValueTransforms.ParseFloatPrefix(value) is not { } number || !double.IsFinite(number)))
+            if (parameters.SelectMany(SplitLines).Any(value => NumericParameter(value) is null))
                 Add(problems, "RULE_PARAMETER_INVALID", true, id, label, code);
         }
         if (rule.Method is "NUMERIC_RANGE" or "NUMERIC_FULL_RANGE")
         {
-            var lower = parameters.Count > 0 ? ValueTransforms.ParseFloatPrefix(parameters[0]) : null;
-            var upper = parameters.Count > 1 ? ValueTransforms.ParseFloatPrefix(parameters[1]) : null;
-            if (lower is null || upper is null || !double.IsFinite(lower.Value) || !double.IsFinite(upper.Value) || lower > upper)
+            var lower = NumericParameter(parameters[0]);
+            var upper = NumericParameter(parameters[1]);
+            if (lower is null || upper is null || lower > upper)
                 Add(problems, "RULE_NUMERIC_RANGE_INVALID", true, id, label, code);
         }
     }
