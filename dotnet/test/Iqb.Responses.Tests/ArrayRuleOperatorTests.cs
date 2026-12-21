@@ -54,6 +54,43 @@ public sealed class ArrayRuleOperatorTests
         Assert.Equal(0d, fallback.Score);
     }
 
+    private static VariableCodingData SumCoding(string threshold, int fragment = 0)
+    {
+        var coding = CodingFactory.CreateCodingVariable("v");
+        coding.Fragmenting = @"^(\d+)?x$";
+        var rule = new CodingRule { Method = "NUMERIC_MATCH", Parameters = [threshold], Fragment = fragment };
+        coding.Codes = [
+            new CodeData { Id = 1, Score = 1, RuleSets = [new RuleSet { ValueArrayPos = "SUM", Rules = [rule] }] },
+            new CodeData { Id = 0, Score = 0, Type = "RESIDUAL_AUTO" }
+        ];
+        return coding;
+    }
+
+    [Theory]
+    [InlineData("5x", "x", "5", 1d)]
+    [InlineData("x", "5x", "5", 1d)]
+    [InlineData("2x", "3x", "5", 1d)]
+    [InlineData("x", "x", "5", 0d)]
+    [InlineData("x", "x", "0", 1d)]
+    public void Sum_skips_unmatched_optional_captures(string first, string second, string threshold, double expected)
+    {
+        var response = new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = new[] { first, second } };
+        var result = CodingFactory.Code(response, SumCoding(threshold));
+        Assert.Equal(ResponseStatus.CodingComplete, result.Status);
+        Assert.Equal(expected, result.Code);
+        Assert.Equal(expected, result.Score);
+    }
+
+    [Fact]
+    public void Sum_still_rejects_a_fragment_index_outside_the_pattern()
+    {
+        var response = new Response { Id = "v", Status = ResponseStatus.ValueChanged, Value = new[] { "5x", "x" } };
+        var result = CodingFactory.Code(response, SumCoding("5", fragment: 1));
+        Assert.Equal(ResponseStatus.CodingError, result.Status);
+        Assert.Null(result.Code);
+        Assert.Null(result.Score);
+    }
+
     [Fact]
     public void Only_position_zero_can_address_a_scalar_even_after_fragmentation()
     {

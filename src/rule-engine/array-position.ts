@@ -29,7 +29,8 @@ export function resolveValueArrayPosMember(
       .map(v => {
         if (Array.isArray(v)) {
           return v
-            .map(s => getValueAsNumber(s as ResponseValueSingleType) || 0)
+            // Optional captures can be undefined even when the pattern matched.
+            .map(s => (s === undefined ? 0 : getValueAsNumber(s) || 0))
             .reduce((a, b) => a + b, 0);
         }
         return getValueAsNumber(v as ResponseValueSingleType) || 0;

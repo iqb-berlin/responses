@@ -71,6 +71,37 @@ describe('array references and rule operators', () => {
     expect(code()).toMatchObject({ status: 'CODING_COMPLETE', code: 0, score: 0 });
   });
 
+  test.each<[string[], string, number]>([
+    [['5x', 'x'], '5', 1],
+    [['x', '5x'], '5', 1],
+    [['2x', '3x'], '5', 1],
+    [['x', 'x'], '5', 0],
+    [['x', 'x'], '0', 1]
+  ])('SUM skips unmatched optional captures in %j when comparing with %s', (value, threshold, expected) => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.fragmenting = '^(\\d+)?x$';
+    const rule: CodingRule = { method: 'NUMERIC_MATCH', parameters: [threshold], fragment: 0 };
+    coding.codes = [
+      { id: 1, score: 1, ruleSets: [{ valueArrayPos: 'SUM', rules: [rule] }] },
+      { id: 0, score: 0, type: 'RESIDUAL_AUTO' }
+    ];
+    const result = CodingFactory.code({ id: 'v', status: 'VALUE_CHANGED', value }, coding);
+    expect(result).toMatchObject({ status: 'CODING_COMPLETE', code: expected, score: expected });
+  });
+
+  test('SUM still rejects a fragment index outside the pattern', () => {
+    const coding = CodingFactory.createCodingVariable('v');
+    coding.fragmenting = '^(\\d+)?x$';
+    coding.codes = [{
+      id: 1,
+      score: 1,
+      ruleSets: [{
+        valueArrayPos: 'SUM', rules: [{ method: 'NUMERIC_MATCH', parameters: ['5'], fragment: 1 }]
+      }]
+    }, { id: 0, score: 0, type: 'RESIDUAL_AUTO' }];
+    expectBlockedScore(coding, ['5x', 'x']);
+  });
+
   test('distinguishes an optional capture from an invalid group in text and lists', () => {
     const coding = CodingFactory.createCodingVariable('v');
     coding.fragmenting = '^(?:cm)(?:\\((?<amount>\\d+)\\))?$';
