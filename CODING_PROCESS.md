@@ -407,7 +407,9 @@ source order and page assignments.
 - `isMatchRuleSet()`: Evaluate if a rule set matches
 - `createCodingVariable()`: Create a coding variable structure
 - `getValueAsString()`: Convert value to string with processing
-- `getValueAsNumber()`: Convert value to number
+- `getValueAsNumber()`: Convert a value to a number. A leading en dash (U+2013)
+  or minus sign (U+2212) is interpreted as a minus sign during numeric conversion.
+  Text comparisons and the stored answer retain the original characters.
 - `isEmptyValue()`: Check if value is empty
 
 ### 2. CodingSchemeFactory (`src/coding-scheme-factory.ts`)
