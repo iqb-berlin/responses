@@ -233,6 +233,9 @@ public static class CodingSchemeFactory
                 {
                     if (target.Status != ResponseStatus.CodingError)
                     {
+                        // Recalculate from the same empty result as a newly created target.
+                        target.Value = null;
+                        target.Code = target.Score = null;
                         try
                         {
                             var sourceResponses = responses.Where(response => node.Sources.Contains(response.Id)).ToList();
@@ -245,11 +248,6 @@ public static class CodingSchemeFactory
                         {
                             onError?.Invoke(error);
                             target.Status = ResponseStatus.DeriveError;
-                        }
-                        if (target.Status is ResponseStatus.CodingError or ResponseStatus.DeriveError)
-                        {
-                            target.Value = null;
-                            target.Code = target.Score = null;
                         }
                     }
                 }

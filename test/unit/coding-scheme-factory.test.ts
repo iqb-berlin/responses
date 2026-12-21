@@ -1524,35 +1524,123 @@ describe('CodingSchemeFactory', () => {
     });
   });
 
-  describe('code', () => {
-    test.each(['CODING_ERROR', 'DERIVE_ERROR'] as const)(
-      'drops stale results when a source propagates %s to a recalculated concatenation', status => {
-        const derived: VariableCodingData = {
-          ...CodingFactory.createCodingVariable('d'),
-          sourceType: 'CONCAT_CODE',
-          deriveSources: ['v', 'q'],
-          codes: [{ id: 9, score: 4, ruleSets: [{ rules: [{ method: 'MATCH', parameters: ['0_1'] }] }] }]
-        };
-        const sources: Response[] = [
-          { id: 'v', status, value: null },
-          {
-            id: 'q', status: 'CODING_COMPLETE', value: 'B', code: 1, score: 1
-          }
-        ];
-        const codings = [CodingFactory.createCodingVariable('v'), CodingFactory.createCodingVariable('q'), derived];
-        const evaluate = (...previous: Response[]) => CodingSchemeFactory.code([...sources, ...previous], codings)
-          .find(r => r.id === 'd');
+  describe('recalculating derived responses', () => {
+    const baseVariables = () => [CodingFactory.createCodingVariable('v'), CodingFactory.createCodingVariable('q')];
+
+    const concatenation = (): VariableCodingData => ({
+      ...CodingFactory.createCodingVariable('d'),
+      sourceType: 'CONCAT_CODE',
+      deriveSources: ['v', 'q'],
+      codes: [{ id: 9, score: 4, ruleSets: [{ rules: [{ method: 'MATCH', parameters: ['0_1'] }] }] }]
+    });
+
+    const scoreSum = (...scores: number[]): VariableCodingData => ({
+      ...CodingFactory.createCodingVariable('sum'),
+      sourceType: 'SUM_SCORE',
+      deriveSources: ['d', 'q'],
+      codes: scores.map((score): CodeData => ({
+        id: score,
+        score,
+        ruleSets: [{ rules: [{ method: 'NUMERIC_MATCH', parameters: [String(score)] }] }]
+      }))
+    });
+
+    const q: Response = {
+      id: 'q', status: 'CODING_COMPLETE', value: 'B', code: 1, score: 1
+    };
+
+    test.each([
+      ['CODING_ERROR', 'CODING_ERROR'],
+      ['DERIVE_ERROR', 'DERIVE_ERROR'],
+      ['CODING_INCOMPLETE', 'DERIVE_PENDING'],
+      ['DERIVE_PENDING', 'DERIVE_PENDING'],
+      ['INVALID', 'INVALID'],
+      ['DISPLAYED', 'INVALID'],
+      ['NOT_REACHED', 'INVALID'],
+      ['UNSET', 'UNSET']
+    ] as const)(
+      'drops stale results when source %s leads to %s on recalculation', (status, expected) => {
+        const codings = [...baseVariables(), concatenation()];
+        const evaluate = (...previous: Response[]) => CodingSchemeFactory.code([
+          { id: 'v', status, value: null }, q, ...previous
+        ], codings).find(r => r.id === 'd');
         const stale: Response = {
           id: 'd', status: 'CODING_INCOMPLETE', value: '0_1', code: 9, score: 4
         };
         const complete: Response = { ...stale, status: 'CODING_COMPLETE' };
         expect(evaluate(complete)).toEqual(complete);
-        expect(evaluate()).toEqual({ id: 'd', status, value: null });
+        expect(evaluate()).toEqual({ id: 'd', status: expected, value: null });
         expect(evaluate(stale)).toStrictEqual(evaluate());
         expect(stale.score).toBe(4);
       }
     );
 
+    test('a reopened concatenation contributes zero to a partial sum when its new value is empty', () => {
+      const sum = scoreSum(1);
+      sum.sourceParameters = { processing: ['TAKE_EMPTY_AS_ZERO_IF_PARTIAL'] };
+      const codings = [...baseVariables(), concatenation(), sum];
+      const evaluate = (...previous: Response[]) => CodingSchemeFactory.code([
+        { id: 'v', status: 'INVALID', value: null }, q, ...previous
+      ], codings).find(r => r.id === 'sum');
+      const fresh = evaluate();
+      expect(fresh).toEqual({
+        id: 'sum', status: 'CODING_COMPLETE', value: 1, code: 1, score: 1
+      });
+      expect(evaluate({
+        id: 'd', status: 'CODING_INCOMPLETE', value: '0_1', code: 9, score: 4
+      })).toStrictEqual(fresh);
+    });
+
+    test('a manual score contributes to the sum only while the manual result is complete', () => {
+      const manual: VariableCodingData = {
+        ...CodingFactory.createCodingVariable('d'),
+        sourceType: 'MANUAL',
+        deriveSources: ['v', 'q'],
+        codes: [{
+          id: 9, score: 4, type: 'FULL_CREDIT', ruleSets: []
+        }]
+      };
+      const codings = [...baseVariables(), manual, scoreSum(1, 5)];
+      const evaluate = (...previous: Response[]) => CodingSchemeFactory.code([
+        {
+          id: 'v', status: 'CODING_COMPLETE', value: 'C', code: 0, score: 0
+        },
+        q,
+        ...previous
+      ], codings).find(r => r.id === 'sum');
+      const complete: Response = {
+        id: 'd', status: 'CODING_COMPLETE', value: null, code: 9, score: 4
+      };
+      expect(evaluate(complete)?.score).toBe(5);
+      expect(evaluate()?.score).toBe(1);
+      expect(evaluate({ ...complete, status: 'CODING_INCOMPLETE' })).toStrictEqual(evaluate());
+    });
+
+    test('a previous zero score does not keep a derivation pending after its source is coded', () => {
+      const codings = [...baseVariables(), concatenation()];
+      const pending = CodingSchemeFactory.code([
+        { id: 'v', status: 'CODING_INCOMPLETE', value: 'C' },
+        q,
+        {
+          id: 'd', status: 'CODING_INCOMPLETE', value: '1_1', score: 0
+        }
+      ], codings).filter(r => r.id === 'd');
+      expect(pending[0].status).toBe('DERIVE_PENDING');
+
+      const next = CodingSchemeFactory.code([
+        {
+          id: 'v', status: 'CODING_COMPLETE', value: 'C', code: 0, score: 0
+        },
+        q,
+        ...pending
+      ], codings);
+      expect(next.find(r => r.id === 'd')).toEqual({
+        id: 'd', status: 'CODING_COMPLETE', value: '0_1', code: 9, score: 4
+      });
+    });
+  });
+
+  describe('code', () => {
     test('does not score displayed empty responses as NUMERIC_MATCH zero', () => {
       const source = CodingFactory.createCodingVariable('v1');
       source.sourceParameters = {

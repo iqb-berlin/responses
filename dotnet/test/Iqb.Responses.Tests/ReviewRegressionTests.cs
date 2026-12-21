@@ -421,10 +421,7 @@ public sealed class ReviewRegressionTests
         return coding;
     }
 
-    [Theory]
-    [InlineData(ResponseStatus.CodingError)]
-    [InlineData(ResponseStatus.DeriveError)]
-    public void Failed_recalculation_discards_only_unfinished_results(string error)
+    private static VariableCodingData Concatenation()
     {
         var derived = Variable("d", "v", "q");
         derived.SourceType = "CONCAT_CODE";
@@ -432,8 +429,36 @@ public sealed class ReviewRegressionTests
         {
             Rules = [new CodingRule { Method = "MATCH", Parameters = ["0_1"] }]
         }] }];
+        return derived;
+    }
+
+    private static VariableCodingData ScoreSum(params int[] scores)
+    {
+        var sum = Variable("sum", "d", "q");
+        sum.Codes = scores.Select(score => new CodeData
+        {
+            Id = score, Score = score, RuleSets = [new RuleSet
+            {
+                Rules = [new CodingRule { Method = "NUMERIC_MATCH", Parameters = [score.ToString()] }]
+            }]
+        }).ToList();
+        return sum;
+    }
+
+    [Theory]
+    [InlineData(ResponseStatus.CodingError, ResponseStatus.CodingError)]
+    [InlineData(ResponseStatus.DeriveError, ResponseStatus.DeriveError)]
+    [InlineData(ResponseStatus.CodingIncomplete, ResponseStatus.DerivePending)]
+    [InlineData(ResponseStatus.DerivePending, ResponseStatus.DerivePending)]
+    [InlineData(ResponseStatus.Invalid, ResponseStatus.Invalid)]
+    [InlineData(ResponseStatus.Displayed, ResponseStatus.Invalid)]
+    [InlineData(ResponseStatus.NotReached, ResponseStatus.Invalid)]
+    [InlineData(ResponseStatus.Unset, ResponseStatus.Unset)]
+    public void Recalculation_discards_only_unfinished_results(string sourceStatus, string expected)
+    {
+        var derived = Concatenation();
         Response Evaluate(params Response[] previous) => CodingSchemeFactory.Code(
-            [new Response { Id = "v", Status = error },
+            [new Response { Id = "v", Status = sourceStatus },
              new Response { Id = "q", Status = ResponseStatus.CodingComplete, Value = "B", Code = 1d, Score = 1 },
              .. previous], [Variable("v"), Variable("q"), derived]).Single(r => r.Id == "d");
 
@@ -446,12 +471,72 @@ public sealed class ReviewRegressionTests
         old.Status = ResponseStatus.CodingIncomplete;
         foreach (var result in new[] { Evaluate(), Evaluate(old) })
         {
-            Assert.Equal(error, result.Status);
+            Assert.Equal(expected, result.Status);
             Assert.Null(result.Value);
             Assert.Null(result.Code);
             Assert.Null(result.Score);
         }
         Assert.Equal(4d, old.Score);
+    }
+
+    [Fact]
+    public void Reopened_concatenation_contributes_zero_to_partial_sum_when_new_value_is_empty()
+    {
+        var derived = Concatenation();
+        var sum = ScoreSum(1);
+        sum.SourceParameters = new VariableSourceParameters { Processing = ["TAKE_EMPTY_AS_ZERO_IF_PARTIAL"] };
+        Response Evaluate(params Response[] previous) => CodingSchemeFactory.Code(
+            [new Response { Id = "v", Status = ResponseStatus.Invalid },
+             new Response { Id = "q", Status = ResponseStatus.CodingComplete, Value = "B", Code = 1d, Score = 1 },
+             .. previous], [Variable("v"), Variable("q"), derived, sum]).Single(r => r.Id == "sum");
+
+        var reopened = new Response { Id = "d", Status = ResponseStatus.CodingIncomplete, Value = "0_1", Code = 9d, Score = 4 };
+        foreach (var result in new[] { Evaluate(), Evaluate(reopened) })
+        {
+            Assert.Equal(ResponseStatus.CodingComplete, result.Status);
+            Assert.Equal(1d, result.Value);
+            Assert.Equal(1d, result.Code);
+            Assert.Equal(1d, result.Score);
+        }
+    }
+
+    [Fact]
+    public void Manual_score_contributes_to_sum_only_while_manual_result_is_complete()
+    {
+        var manual = Variable("d", "v", "q");
+        manual.SourceType = "MANUAL";
+        manual.Codes = [new CodeData { Id = 9, Score = 4, Type = "FULL_CREDIT", RuleSets = [] }];
+        var sum = ScoreSum(1, 5);
+        Response Evaluate(params Response[] previous) => CodingSchemeFactory.Code(
+            [new Response { Id = "v", Status = ResponseStatus.CodingComplete, Value = "C", Code = 0d, Score = 0 },
+             new Response { Id = "q", Status = ResponseStatus.CodingComplete, Value = "B", Code = 1d, Score = 1 },
+             .. previous], [Variable("v"), Variable("q"), manual, sum]).Single(r => r.Id == "sum");
+
+        var old = new Response { Id = "d", Status = ResponseStatus.CodingComplete, Code = 9d, Score = 4 };
+        Assert.Equal(5d, Evaluate(old).Score);
+        old.Status = ResponseStatus.CodingIncomplete;
+        Assert.Equal(1d, Evaluate().Score);
+        Assert.Equal(1d, Evaluate(old).Score);
+    }
+
+    [Fact]
+    public void Previous_zero_score_does_not_keep_derivation_pending_after_source_is_coded()
+    {
+        List<VariableCodingData> codings = [Variable("v"), Variable("q"), Concatenation()];
+        var q = new Response { Id = "q", Status = ResponseStatus.CodingComplete, Value = "B", Code = 1d, Score = 1 };
+        var pending = CodingSchemeFactory.Code(
+            [new Response { Id = "v", Status = ResponseStatus.CodingIncomplete, Value = "C" }, q,
+             new Response { Id = "d", Status = ResponseStatus.CodingIncomplete, Value = "1_1", Score = 0 }],
+            codings).Single(r => r.Id == "d");
+        Assert.Equal(ResponseStatus.DerivePending, pending.Status);
+
+        var next = CodingSchemeFactory.Code(
+            [new Response { Id = "v", Status = ResponseStatus.CodingComplete, Value = "C", Code = 0d, Score = 0 },
+             q, pending], codings).Single(r => r.Id == "d");
+        Assert.Equal(ResponseStatus.CodingComplete, next.Status);
+        Assert.Equal("0_1", next.Value);
+        Assert.Equal(9d, next.Code);
+        Assert.Equal(4d, next.Score);
     }
 
     [Theory]

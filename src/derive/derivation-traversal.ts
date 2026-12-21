@@ -63,6 +63,11 @@ function deriveResponse(
     return;
   }
 
+  // Recalculate from the same empty result as a newly created target.
+  targetResponse.value = null;
+  delete targetResponse.code;
+  delete targetResponse.score;
+
   try {
     const sourceResponses = responsesList.filter(r => sourceIds.includes(r.id)
     );
@@ -81,13 +86,6 @@ function deriveResponse(
   } catch (error) {
     options?.onError?.(error);
     targetResponse.status = CODING_SCHEME_STATUS.DERIVE_ERROR;
-  }
-
-  if (targetResponse.status === CODING_SCHEME_STATUS.CODING_ERROR ||
-      targetResponse.status === CODING_SCHEME_STATUS.DERIVE_ERROR) {
-    targetResponse.value = null;
-    delete targetResponse.code;
-    delete targetResponse.score;
   }
 }
 
